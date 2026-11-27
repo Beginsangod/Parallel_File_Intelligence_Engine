@@ -1,0 +1,71 @@
+# Parallel File Intelligence Engine
+
+Application de bureau multiplateforme pour explorer des repertoires, rechercher du texte et detecter des fichiers potentiellement identiques. Le moteur systeme est independant et implemente en C11.
+
+## Etat actuel
+
+Le depot contient un squelette compilable :
+
+- le moteur C lit les commandes JSONL sur `stdin` et publie les evenements JSONL sur `stdout`;
+- Electron/Main/Preload demarre le moteur et fournit une API IPC limitee;
+- React affiche les pages Dashboard, Explorer, Search, Monitor et Reports;
+- les fonctions de recherche, scanner avance, doublons et parallelisme sont en attente d'implementation.
+
+## Prerequis
+
+- CMake 3.20 ou plus
+- compilateur C C11 : GCC/Clang sur Linux ou Visual Studio/MSVC sur Windows
+- Node.js 20 ou plus recommande
+- npm
+
+## Installation
+
+```bash
+npm install
+```
+
+## Compilation
+
+Linux :
+
+```bash
+./scripts/build-linux.sh
+```
+
+Windows PowerShell :
+
+```powershell
+.\scripts\build-windows.ps1
+```
+
+## Lancement
+
+Linux :
+
+```bash
+./scripts/run-linux.sh
+```
+
+Windows :
+
+```powershell
+.\scripts\run-windows.ps1
+```
+
+## Tests C
+
+```bash
+ctest --test-dir build -C Debug --output-on-failure
+```
+
+## Limites actuelles
+
+- `search`, `scan`, `analyze` et `duplicate` sont des stubs documentes;
+- `cancel` est reconnu mais n'annule pas encore un traitement;
+- l'ordonnanceur processus/threads n'est pas implemente;
+- les donnees du Dashboard sont des placeholders explicitement marques comme fictives;
+- Electron lance uniquement le moteur configure par CMake.
+
+## Dependances
+
+Le moteur utilise [cJSON](https://github.com/DaveGamble/cJSON), sous licence MIT, telecharge par CMake via FetchContent a partir du tag v1.7.18. Il est reserve au protocole JSONL et ne fait pas partie de l'interface Electron.

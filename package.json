@@ -1,0 +1,13 @@
+{
+  "name": "parallel-file-intelligence-engine",
+  "private": true,
+  "workspaces": [
+    "desktop"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace desktop",
+    "start": "npm run start --workspace desktop",
+    "dev": "npm run dev --workspace desktop",
+    "typecheck": "npm run typecheck --workspace desktop"
+  }
+}
