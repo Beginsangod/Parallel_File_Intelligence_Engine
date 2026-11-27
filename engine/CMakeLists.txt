@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.20)
+
+include(FetchContent)
+
+FetchContent_Declare(
+  cJSON
+  GIT_REPOSITORY https://github.com/DaveGamble/cJSON.git
+  GIT_TAG v1.7.18
+)
+FetchContent_MakeAvailable(cJSON)
+
+add_library(engine_core
+  src/protocol.c
+  src/scanner.c
+  src/search.c
+  src/analyzer.c
+  src/duplicate.c
+  src/scheduler.c
+  src/process_manager.c
+  src/thread_manager.c
+  src/aggregator.c
+  src/platform/platform_${CMAKE_SYSTEM_NAME}.c
+)
+
+target_include_directories(engine_core PUBLIC include)
+target_compile_features(engine_core PUBLIC c_std_11)
+target_link_libraries(engine_core PUBLIC cjson)
+
+if(MSVC)
+  target_compile_options(engine_core PRIVATE /W4)
+else()
+  target_compile_options(engine_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(file_engine src/main.c)
+target_compile_features(file_engine PUBLIC c_std_11)
+target_link_libraries(file_engine PRIVATE engine_core)
+
+if(MSVC)
+  target_compile_options(file_engine PRIVATE /W4)
+else()
+  target_compile_options(file_engine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+add_executable(test_protocol tests/test_protocol.c)
+target_link_libraries(test_protocol PRIVATE engine_core)
+add_test(NAME protocol COMMAND test_protocol)
+
+add_executable(test_scanner tests/test_scanner.c)
+target_link_libraries(test_scanner PRIVATE engine_core)
+add_test(NAME scanner COMMAND test_scanner)

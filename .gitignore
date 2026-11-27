@@ -1,0 +1,28 @@
+# CMake and native builds
+/build*/
+/out/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+CTestTestfile.cmake
+*.o
+*.obj
+*.exe
+
+# Node and Electron
+node_modules/
+dist/
+dist-electron/
+coverage/
+*.log
+.vite/
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db

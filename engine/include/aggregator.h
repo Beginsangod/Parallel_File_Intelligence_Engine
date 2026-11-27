@@ -1,0 +1,4 @@
+#ifndef AGGREGATOR_H
+#define AGGREGATOR_H
+#define ENGINE_TODO_AGGREGATOR 1
+#endif

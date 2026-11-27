@@ -1,0 +1,8 @@
+appId: com.parallelfile.engine
+productName: Parallel File Intelligence Engine
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
