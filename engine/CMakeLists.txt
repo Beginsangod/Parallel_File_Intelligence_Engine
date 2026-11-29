@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
+
+set(ENABLE_CJSON_TEST OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
 include(FetchContent)
 
 FetchContent_Declare(
@@ -22,7 +29,7 @@ add_library(engine_core
   src/platform/platform_${CMAKE_SYSTEM_NAME}.c
 )
 
-target_include_directories(engine_core PUBLIC include)
+target_include_directories(engine_core PUBLIC include PRIVATE "${cjson_SOURCE_DIR}")
 target_compile_features(engine_core PUBLIC c_std_11)
 target_link_libraries(engine_core PUBLIC cjson)
 

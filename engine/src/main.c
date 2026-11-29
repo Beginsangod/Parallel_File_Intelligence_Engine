@@ -1,6 +1,6 @@
 #include "protocol.h"
 
-#include <stdio>
+#include <stdio.h>
 #include <string.h>
 
 #define INPUT_BUFFER_SIZE 4096

@@ -9,5 +9,9 @@
     "start": "npm run start --workspace desktop",
     "dev": "npm run dev --workspace desktop",
     "typecheck": "npm run typecheck --workspace desktop"
+  },
+  "allowScripts": {
+    "electron@35.7.5": true,
+    "esbuild@0.25.12": true
   }
 }

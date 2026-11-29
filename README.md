@@ -15,6 +15,7 @@ Le depot contient un squelette compilable :
 
 - CMake 3.20 ou plus
 - compilateur C C11 : GCC/Clang sur Linux ou Visual Studio/MSVC sur Windows
+- pour MSYS2 sous Windows : `gcc` et `mingw32-make` accessibles dans le `PATH`
 - Node.js 20 ou plus recommande
 - npm
 
@@ -38,6 +39,14 @@ Windows PowerShell :
 .\scripts\build-windows.ps1
 ```
 
+Le script detecte MSVC ou MinGW depuis le `PATH`. Pour choisir explicitement MSYS2/MinGW :
+
+```powershell
+.\scripts\build-windows.ps1 -Compiler MinGW
+```
+
+Le build MinGW est place dans `build-mingw` et celui de MSVC dans `build`.
+
 ## Lancement
 
 Linux :
@@ -56,6 +65,12 @@ Windows :
 
 ```bash
 ctest --test-dir build -C Debug --output-on-failure
+```
+
+Pour un build MinGW sous Windows :
+
+```powershell
+ctest --test-dir build-mingw --output-on-failure
 ```
 
 ## Limites actuelles

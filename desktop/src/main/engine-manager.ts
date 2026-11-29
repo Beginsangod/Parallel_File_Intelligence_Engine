@@ -24,7 +24,11 @@ export class EngineManager {
     const candidates = [
       path.resolve(process.cwd(), "build", "engine", executableName),
       path.resolve(process.cwd(), "build", executableName),
-      path.resolve(process.cwd(), "..", "build", "engine", executableName)
+      path.resolve(process.cwd(), "build-mingw", "engine", executableName),
+      path.resolve(process.cwd(), "build-mingw", executableName),
+      path.resolve(process.cwd(), "..", "build", "engine", executableName),
+      path.resolve(process.cwd(), "..", "build-mingw", "engine", executableName),
+      path.resolve(process.cwd(), "..", "build-mingw", executableName)
     ];
     const executable = candidates.find((candidate) => existsSync(candidate));
 
