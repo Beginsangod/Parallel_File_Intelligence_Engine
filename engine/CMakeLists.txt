@@ -51,8 +51,10 @@ endif()
 
 add_executable(test_protocol tests/test_protocol.c)
 target_link_libraries(test_protocol PRIVATE engine_core)
+
 add_test(NAME protocol COMMAND test_protocol)
 
 add_executable(test_scanner tests/test_scanner.c)
 target_link_libraries(test_scanner PRIVATE engine_core)
+target_compile_definitions(test_scanner PRIVATE FIXTURES_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures")
 add_test(NAME scanner COMMAND test_scanner)
