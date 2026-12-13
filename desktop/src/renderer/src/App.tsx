@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Sidebar } from "./components/Sidebar";
+import { EngineProvider } from "./engine/EngineContext";
 import { Dashboard } from "./pages/Dashboard";
 import { Explorer } from "./pages/Explorer";
 import { Search } from "./pages/Search";
@@ -20,9 +21,11 @@ export default function App() {
   }[active];
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar active={active} onChange={setActive} />
-      {page}
-    </div>
+    <EngineProvider>
+      <div className="flex min-h-screen bg-indigo-50/40">
+        <Sidebar active={active} onChange={setActive} />
+        {page}
+      </div>
+    </EngineProvider>
   );
 }

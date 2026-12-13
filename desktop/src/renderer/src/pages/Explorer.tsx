@@ -14,7 +14,7 @@ export function Explorer() {
             className="flex-1 rounded-md border border-slate-300 px-3 py-2"
             placeholder="/chemin/vers/le/repertoire"
           />
-          <button type="button" className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white" disabled>
+          <button type="button" className="rounded-md bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700 disabled:opacity-50" disabled>
             Parcourir
           </button>
         </div>
