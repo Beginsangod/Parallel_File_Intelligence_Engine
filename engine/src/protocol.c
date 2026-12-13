@@ -90,6 +90,9 @@ static int emit_object(cJSON *object) {
     }
     int result = printf("%s\n", json) >= 0;
     free(json);
+    if (result && fflush(stdout) != 0){
+        result = 0;
+    }
     return result;
 }
 

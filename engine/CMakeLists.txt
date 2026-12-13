@@ -58,3 +58,8 @@ add_executable(test_scanner tests/test_scanner.c)
 target_link_libraries(test_scanner PRIVATE engine_core)
 target_compile_definitions(test_scanner PRIVATE FIXTURES_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures")
 add_test(NAME scanner COMMAND test_scanner)
+
+add_executable(test_search tests/test_search.c)
+target_link_libraries(test_search PRIVATE engine_core)
+target_compile_definitions(test_search PRIVATE FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+add_test(NAME search COMMAND test_search)
