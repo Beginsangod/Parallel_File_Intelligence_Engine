@@ -63,3 +63,17 @@ add_executable(test_search tests/test_search.c)
 target_link_libraries(test_search PRIVATE engine_core)
 target_compile_definitions(test_search PRIVATE FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 add_test(NAME search COMMAND test_search)
+
+add_executable(test_duplicate tests/test_duplicate.c)
+target_link_libraries(test_duplicate PRIVATE engine_core)
+target_compile_definitions(test_duplicate PRIVATE
+  FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures"
+)
+add_test(NAME duplicate COMMAND test_duplicate)
+
+add_executable(test_analyzer tests/test_analyzer.c)
+target_link_libraries(test_analyzer PRIVATE engine_core)
+target_compile_definitions(test_analyzer PRIVATE
+  FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures"
+)
+add_test(NAME analyzer COMMAND test_analyzer)
