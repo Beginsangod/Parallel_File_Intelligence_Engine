@@ -1,4 +1,5 @@
 #include "duplicate.h"
+#include "platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +23,7 @@ static int compute_file_hash64(const char *path, uint64_t *out_hash){
     if( fd == NULL) return -1;
 
     uint8_t *buffer = (uint8_t *)malloc(HASH_BUF_SIZE);
-    if(buffer = NULL){
+    if(buffer == NULL){
         fclose(fd);
         return -1;
     }
@@ -30,7 +31,7 @@ static int compute_file_hash64(const char *path, uint64_t *out_hash){
     uint64_t hash_value = FNV1A_64_OFFSET;
     size_t bytes_read = 0;
 
-    while((bytes_read == fread(buffer, 1, HASH_BUF_SIZE, fd)) > 0){
+    while((bytes_read = fread(buffer, 1, HASH_BUF_SIZE, fd)) > 0){
         for(size_t i = 0; i < bytes_read; i++){
             hash_value ^= (uint64_t)buffer[i];
             hash_value *= FNV1A_64_PRIME;
@@ -60,7 +61,7 @@ static int group_add_path(DuplicateGroup *group, const char *path){
     return 0;
 }
 
-static int report_add_group(DuplicateReport *report, uint64_t file_size, uint64_t hash_value, const char *first_path, const *second_path){
+static int report_add_group(DuplicateReport *report, uint64_t file_size, uint64_t hash_value, const char *first_path, const char *second_path){
     if(report->count == report->capacity) {
         size_t next_cap = report->capacity == 0 ? 4 : report->capacity * 2;
         DuplicateGroup *resized = (DuplicateGroup *)realloc(report->groups, next_cap * sizeof(DuplicateGroup));
@@ -70,7 +71,7 @@ static int report_add_group(DuplicateReport *report, uint64_t file_size, uint64_
     }
 
     DuplicateGroup *new_group = &report->groups[report->count];
-    new_group->groups = NULL;
+    new_group->paths = NULL;
     new_group->count = 0;
     new_group->capacity = 0;
     new_group->file_size = file_size;
@@ -101,7 +102,7 @@ void duplicate_report_free(DuplicateReport *report){
     if(report == NULL) return;
     for(size_t group_index = 0; group_index < report->count; group_index++){
         for(size_t path_index = 0; path_index < report->groups[group_index].count; path_index++){
-            free(report->groups[path_index].paths[path_index]);
+            free(report->groups[group_index].paths[path_index]);
         }
         free(report->groups[group_index].paths);
     }
@@ -112,7 +113,7 @@ void duplicate_report_free(DuplicateReport *report){
 
 }
 
-typeded struct {
+typedef struct {
     const FileEntry *file_entry;
     uint64_t hash;
     int hashed;
@@ -135,7 +136,7 @@ int duplicate_find_groups(const FileList *files, DuplicateReport *out_report){
     }
 
     int status = 0;
-    for(size_t i; i < files->count; i++){
+    for(size_t i = 0; i < files->count; i++){
         if(entries[i].grouped) continue;
 
         int has_same_size = 0;
@@ -160,14 +161,14 @@ int duplicate_find_groups(const FileList *files, DuplicateReport *out_report){
         int created_group = 0;
 
         for(size_t j = i + 1; j < files->count; j++){
-            if(entries[j].grouped || entries[j].file->size != entries[i].file->size) continue;
+            if(entries[j].grouped || entries[j].file_entry->size != entries[i].file_entry->size) continue;
 
             if(!entries[j].hashed){
-                if(compute_file_hash64(entries[i].file_entry->path, &entries[i].hash) != 0){
-                    entries[i].grouped = 1;
+                if(compute_file_hash64(entries[j].file_entry->path, &entries[j].hash) != 0){
+                    entries[j].grouped = 1;
                     continue;
             }
-            entries[i].hashed = 1;
+            entries[j].hashed = 1;
             }
 
             if(entries[j].hash == entries[i].hash){

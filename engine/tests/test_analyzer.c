@@ -16,7 +16,7 @@ static int failure_count = 0;
     } while (0)
 
 static int write_raw_bytes(const char *file_path, const void *data, size_t data_size) {
-    FILE *output_stream = pf_open_for_reading(file_path);
+    FILE *output_stream = fopen(file_path, "wb");
     if (output_stream == NULL) {
         return -1;
     }
@@ -26,11 +26,7 @@ static int write_raw_bytes(const char *file_path, const void *data, size_t data_
 }
 
 int main(void) {
-#ifdef FIXTURES_DIR
-    const char *base_dir = FIXTURES_DIR;
-#else
-    const char *base_dir = "tests/fixtures";
-#endif
+    const char *base_dir = TEST_TMP_DIR;
 
     char text_sample_path[512];
     char binary_sample_path[512];
@@ -45,7 +41,7 @@ int main(void) {
     CHECK(write_raw_bytes(binary_sample_path, binary_bytes, sizeof(binary_bytes)) == 0);
 
     FileAnalysis text_info;
-    int text_status = analyzer_analyze_file(text_sample_path, &text_info);
+    int text_status = analyzer_analyse_file(text_sample_path, &text_info);
     CHECK(text_status == 0);
     CHECK(text_info.size_bytes == strlen(sample_text));
     CHECK(text_info.line_count == 2);
@@ -54,7 +50,7 @@ int main(void) {
     analyzer_file_info_free(&text_info);
 
     FileAnalysis binary_info;
-    int binary_status = analyzer_analyze_file(binary_sample_path, &binary_info);
+    int binary_status = analyzer_analyse_file(binary_sample_path, &binary_info);
     CHECK(binary_status == 0);
     CHECK(binary_info.size_bytes == sizeof(binary_bytes));
     CHECK(binary_info.is_binary == 1);
@@ -66,7 +62,7 @@ int main(void) {
 
     AnalysisSummary summary;
     analyzer_summary_init(&summary);
-    CHECK(analyzer_analyze_list(&file_list, &summary) == 0);
+    CHECK(analyzer_analyse_list(&file_list, &summary) == 0);
     CHECK(summary.count >= 2);
     CHECK(summary.binary_files >= 1);
     CHECK(summary.total_bytes >= strlen(sample_text) + sizeof(binary_bytes));

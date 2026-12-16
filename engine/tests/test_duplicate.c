@@ -18,7 +18,7 @@ static int failure_count = 0;
 
 /* Ecrit une chaine dans un fichier binaire/texte pour preparer un cas de test */
 static int write_test_file(const char *file_path, const char *content) {
-    FILE *output_stream = pf_open_for_reading(file_path);
+    FILE *output_stream = fopen(file_path, "wb");
     if (output_stream == NULL) {
         return -1;
     }
@@ -29,11 +29,7 @@ static int write_test_file(const char *file_path, const char *content) {
 }
 
 int main(void) {
-#ifdef FIXTURES_DIR
-    const char *base_dir = FIXTURES_DIR;
-#else
-    const char *base_dir = "tests/fixtures";
-#endif
+    const char *base_dir = TEST_TMP_DIR;
 
     char duplicate_one_path[512];
     char duplicate_two_path[512];

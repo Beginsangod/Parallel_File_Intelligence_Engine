@@ -2,7 +2,6 @@
 #define ANALYZER_H
 
 #include "scanner.h"
-#include <stddef>
 #include <stdint.h>
 
 typedef struct{

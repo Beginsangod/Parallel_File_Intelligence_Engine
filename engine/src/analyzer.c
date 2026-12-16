@@ -1,8 +1,10 @@
 #include "analyzer.h"
+#include "platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 #define ANALYZER_BUFFER_SIZE 65536
 
@@ -14,10 +16,10 @@ static char *dup_path(const char *source){
     return copy; 
 }
 
-void analyzer_summary_init(AnalysisSummary *summary){{
+void analyzer_summary_init(AnalysisSummary *summary){
     if(summary == NULL) return ;
     memset(summary, 0, sizeof(*summary));
-}}
+}
 
 
 void analyzer_file_info_free(FileAnalysis *file_info){
@@ -41,6 +43,7 @@ int analyzer_analyse_file(const char *file_path, FileAnalysis *out_info){
     if(file_path == NULL || out_info == NULL) return -1;
 
     memset(out_info, 0, sizeof(*out_info));
+    out_info->path = dup_path(file_path);
     if(out_info->path == NULL) return -1;
 
     FILE *fd = pf_open_for_reading(file_path);
@@ -103,7 +106,7 @@ int analyzer_analyse_file(const char *file_path, FileAnalysis *out_info){
 
 
 int analyzer_analyse_list(const FileList *files, AnalysisSummary *out_summary){
-    if(files == NULL || out_summary = NULL) return -1;
+    if(files == NULL || out_summary == NULL) return -1;
     analyzer_summary_free(out_summary);
 
     if(files->count == 0) return 0;
