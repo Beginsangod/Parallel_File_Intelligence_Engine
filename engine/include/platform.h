@@ -69,6 +69,9 @@ void pf_mutex_destroy(PfMutex *mutex);
 
 int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker);
 int pf_process_wait(PfProcess *process);
+/* Ferme le tuyau d'ordres d'un ouvrier : il verra alors la fin de son entree.
+ * A utiliser a la place de fclose(process->to_child). */
+void pf_process_close_input(PfProcess *process);
 
 /*Fichiers et dossiers*/
 FILE *pf_open_for_reading(const char *path);

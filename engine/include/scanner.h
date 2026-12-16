@@ -16,6 +16,7 @@ typedef struct {
     size_t count;        /* combien de fiches sont remplies */
     size_t capacity;     /* combien de places sont reservees */
     int64_t total_bytes; /* somme des tailles */
+    size_t directory_count; /* nombre de sous-dossiers trouves (a tous les niveaux) */
 } FileList;
 
 void file_list_init(FileList *list);

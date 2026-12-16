@@ -131,3 +131,55 @@ test("deux recherches de suite gardent chacune leur request_id", async () => {
     assert.equal(only(mine, "match").length, 1);
   }
 });
+
+// ---------- Commande "scan" (page Data Explorer) ----------
+
+const scan = (id, directory) => ({ request_id: id, command: "scan", directory });
+
+test("scan : started, scan_result, completed, dans l'ordre", async () => {
+  const events = await runEngine([scan("sc1", "tests/fixtures")]);
+  assert.deepEqual(events.map((event) => event.event), ["started", "scan_result", "completed"]);
+  assert.ok(events.every((event) => event.request_id === "sc1"));
+});
+
+test("scan tests/fixtures : 2 sous-dossiers, 2 fichiers", async () => {
+  const events = await runEngine([scan("sc2", "tests/fixtures")]);
+  const result = only(events, "scan_result")[0];
+  assert.equal(result.directory, "tests/fixtures");
+  assert.equal(result.directories, 2); // text/ et nested/
+  assert.equal(result.files, 2);       // sample.txt et other.txt
+  assert.ok(result.total_bytes > 0);
+  assert.ok(result.duration_ms >= 0);
+  assert.equal(events.at(-1).processed_files, 2);
+});
+
+test("scan d'un dossier sans sous-dossier : 0 dossier, 1 fichier", async () => {
+  const events = await runEngine([scan("sc3", "tests/fixtures/text")]);
+  const result = only(events, "scan_result")[0];
+  assert.equal(result.directories, 0);
+  assert.equal(result.files, 1);
+});
+
+test("scan sans dossier ou dossier inconnu : error, ni scan_result ni completed", async () => {
+  const cases = [
+    { request_id: "se1", command: "scan" },
+    scan("se2", ""),
+    scan("se3", "dossier/qui/nexiste/pas")
+  ];
+  for (const command of cases) {
+    const events = await runEngine([command]);
+    assert.equal(events.at(-1).event, "error", `${command.request_id} doit finir par error`);
+    assert.equal(only(events, "scan_result").length, 0);
+    assert.equal(only(events, "completed").length, 0);
+  }
+});
+
+test("scan puis search a la suite : chaque commande garde son request_id", async () => {
+  const events = await runEngine([scan("m1", "tests/fixtures"), search("m2", "ERROR")]);
+  const first = events.filter((event) => event.request_id === "m1");
+  const second = events.filter((event) => event.request_id === "m2");
+  assert.equal(only(first, "scan_result").length, 1);
+  assert.equal(first.at(-1).event, "completed");
+  assert.equal(only(second, "match").length, 1);
+  assert.equal(second.at(-1).event, "completed");
+});
