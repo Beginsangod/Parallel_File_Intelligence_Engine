@@ -149,6 +149,23 @@ int protocol_emit_completed(const char *request_id, int total_matches, int proce
     return result;
 }
 
+int protocol_emit_scan_result(const char *request_id, const char *directory,
+                              long long directories, long long files,
+                              long long total_bytes, double duration_ms) {
+    cJSON *event = base_event(request_id, "scan_result");
+    if (event == NULL) {
+        return 0;
+    }
+    cJSON_AddStringToObject(event, "directory", directory);
+    cJSON_AddNumberToObject(event, "directories", (double)directories);
+    cJSON_AddNumberToObject(event, "files", (double)files);
+    cJSON_AddNumberToObject(event, "total_bytes", (double)total_bytes);
+    cJSON_AddNumberToObject(event, "duration_ms", duration_ms);
+    int result = emit_object(event);
+    cJSON_Delete(event);
+    return result;
+}
+
 int protocol_emit_error(const char *request_id, const char *message) {
     cJSON *event = base_event(request_id, "error");
     if (event == NULL) {

@@ -2,6 +2,8 @@
 #include "search.h"
 #include "scanner.h"
 
+#include "platform.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -59,7 +61,36 @@ static void handle_search(const ProtocolRequest *request) {
     file_list_free(&files);
 }
 
+/* La commande "scan" : les statistiques d'un dossier, pour la page Data Explorer. */
+static void handle_scan(const ProtocolRequest *request) {
+    /* 1. Verifier qu'on a bien recu un dossier. */
+    if (request->directory == NULL || request->directory[0] == '\0') {
+        protocol_emit_error(request->request_id, "not Directory path");
+        return;
+    }
+
+    /* 2. Lancer le chronometre, puis le scanner. */
+    double started_at = pf_now_ms();
+    FileList files;
+    file_list_init(&files);
+    if (!scanner_collect(request->directory, &files)) {
+        protocol_emit_error(request->request_id, "unreadable folder");
+        file_list_free(&files);
+        return;
+    }
+
+    /* 3. Envoyer les statistiques, puis dire que c'est fini. */
+    protocol_emit_scan_result(request->request_id, request->directory,
+                              (long long)files.directory_count, (long long)files.count,
+                              (long long)files.total_bytes, pf_now_ms() - started_at);
+    protocol_emit_completed(request->request_id, 0, (int)files.count);
+
+    /* 4. Rendre la memoire de la liste. */
+    file_list_free(&files);
+}
+
 int main(void) {
+    pf_init();
     char line[INPUT_BUFFER_SIZE];
 
     while (fgets(line, sizeof(line), stdin) != NULL) {
@@ -85,8 +116,9 @@ int main(void) {
 
         if (strcmp(request.command, "cancel") == 0) {
             protocol_emit_error(request.request_id, "cancel is not implemented");
-        } else if (strcmp(request.command, "scan") == 0 ||
-                   strcmp(request.command, "analyze") == 0 ||
+        } else if (strcmp(request.command, "scan") == 0) {
+            handle_scan(&request);
+        } else if (strcmp(request.command, "analyze") == 0 ||
                    strcmp(request.command, "duplicate") == 0) {
             protocol_emit_progress(request.request_id, 0, 0);
             protocol_emit_completed(request.request_id, 0, 0);

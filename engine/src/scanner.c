@@ -10,6 +10,7 @@ void file_list_init(FileList *list) {
     list->count = 0;
     list->capacity = 0;
     list->total_bytes = 0;
+    list->directory_count = 0;
 }
 
 void file_list_free(FileList *list) {
@@ -74,6 +75,7 @@ static int on_entry(const char *name, int is_directory, int64_t size, void *raw)
         return 0;
     }
     if (is_directory) {
+        context->list->directory_count++;
         scan_directory(context->list, path); /* on descend dans le sous-dossier */
         free(path);
         return 1;
