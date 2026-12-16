@@ -1,12 +1,7 @@
 #include <search.h>
+#include <platform.h>
 
-#include <fcntl.h>
 #include <ctype.h>
-
-#if defined(__linux__)
-    #include <unistd.h>
-
-#endif
 
 #define BUFFER_SIZE 4096
 
@@ -47,8 +42,9 @@ int comparaison(char* line,const char* word, int case_sensitive, int lenghtLine)
 }
 
 int search_file(const char *path, const char *keyword, int case_sensitive, MatchCallback cb, void *user) {
-    int fd = open(path, O_RDONLY);
-    if(fd == -1){
+    FILE *fd = pf_open_for_reading(path);
+
+    if(fd == NULL){
         return -1;
     }
     char buffer[BUFFER_SIZE];
@@ -58,7 +54,7 @@ int search_file(const char *path, const char *keyword, int case_sensitive, Match
     ssize_t otect_read;
     int number = 0, matches = 0;
 
-    while ((otect_read = read(fd, buffer, BUFFER_SIZE)) > 0 )
+    while ((otect_read = fread(buffer, sizeof(char), BUFFER_SIZE, fd)) > 0 )
     {
         for (ssize_t i = 0; i < otect_read; i++)
         {
@@ -89,6 +85,6 @@ int search_file(const char *path, const char *keyword, int case_sensitive, Match
             matches++;
         }
     }
-    close(fd);
+    fclose(fd);
     return matches;
 }
