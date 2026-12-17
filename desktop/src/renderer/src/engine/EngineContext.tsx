@@ -10,6 +10,15 @@ export interface Match {
   content: string;
 }
 
+// Statistiques renvoyees par la commande "scan" (page Explorer).
+export interface ScanStats {
+  directory: string;
+  directories: number;
+  files: number;
+  totalBytes: number;
+  durationMs: number;
+}
+
 export interface Job {
   id: string;
   command: EngineCommand;
@@ -25,6 +34,8 @@ export interface Job {
   events: EngineEvent[];
   error: string;
   startedAt: number;
+  // Rempli uniquement quand le moteur envoie l'evenement "scan_result".
+  scan?: ScanStats;
 }
 
 export interface StartParams {
@@ -64,6 +75,20 @@ function applyEvent(job: Job, event: EngineEvent): Job {
       };
     case "error":
       return { ...job, events, status: "error", error: event.message };
+    case "scan_result":
+      // On convertit les noms du protocole (snake_case) vers ceux de l'interface (camelCase).
+      // Le statut "completed" arrive juste apres, dans un evenement separe.
+      return {
+        ...job,
+        events,
+        scan: {
+          directory: event.directory,
+          directories: event.directories,
+          files: event.files,
+          totalBytes: event.total_bytes,
+          durationMs: event.duration_ms
+        }
+      };
     default:
       return { ...job, events };
   }

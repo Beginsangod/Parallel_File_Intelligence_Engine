@@ -5,6 +5,8 @@
 #include "platform.h"
 
 #include <dirent.h>   /* opendir, readdir : lire un dossier */
+#include <errno.h>    /* errno, EBADF */
+#include <fcntl.h>    /* fcntl : savoir si un numero de fichier est encore ouvert */
 #include <signal.h>   /* signal, SIGPIPE */
 #include <stdlib.h>   /* malloc, free */
 #include <string.h>   /* strcmp, strlen, memcpy */
@@ -63,6 +65,56 @@ void pf_mutex_destroy(PfMutex *mutex) { pthread_mutex_destroy(mutex); }
 
 /* ---------- Processus ---------- */
 
+/* fork copie TOUS les fichiers ouverts du chef dans l'enfant, y compris les
+ * bouts de tuyaux qui menent aux ouvriers deja lances. Si l'ouvrier B garde
+ * une copie du tuyau d'ordres de l'ouvrier A, A ne verra jamais la fin de son
+ * entree tant que B tourne. On note donc ici les bouts de tuyaux que garde le
+ * chef, et chaque nouvel enfant les ferme juste apres le fork. */
+#define MAX_TRACKED_PIPES 512
+static int tracked_pipes[MAX_TRACKED_PIPES];
+static int tracked_count = 0;
+static pthread_mutex_t tracked_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Retire les numeros deja fermes (par un fclose fait ailleurs). Avec le verrou. */
+static void forget_closed_pipes(void) {
+    int kept = 0;
+    for (int i = 0; i < tracked_count; i++) {
+        if (fcntl(tracked_pipes[i], F_GETFD) != -1 || errno != EBADF) {
+            tracked_pipes[kept++] = tracked_pipes[i];
+        }
+    }
+    tracked_count = kept;
+}
+
+static void track_pipe(int fd) {
+    pthread_mutex_lock(&tracked_lock);
+    forget_closed_pipes();
+    if (tracked_count < MAX_TRACKED_PIPES) {
+        tracked_pipes[tracked_count++] = fd;
+    }
+    pthread_mutex_unlock(&tracked_lock);
+}
+
+static void untrack_pipe(int fd) {
+    pthread_mutex_lock(&tracked_lock);
+    for (int i = 0; i < tracked_count; i++) {
+        if (tracked_pipes[i] == fd) {
+            tracked_pipes[i] = tracked_pipes[--tracked_count]; /* le dernier prend sa place */
+            break;
+        }
+    }
+    pthread_mutex_unlock(&tracked_lock);
+}
+
+/* Ferme un bout de tuyau du chef et l'oublie. */
+static void close_tracked(FILE **stream) {
+    if (*stream != NULL) {
+        untrack_pipe(fileno(*stream));
+        fclose(*stream);
+        *stream = NULL;
+    }
+}
+
 int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
     int to_child[2];   /* [0] = bout lecture, [1] = bout ecriture */
     int from_child[2];
@@ -81,8 +133,12 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
     fflush(stdout);
     fflush(stderr);
 
+    /* On garde le verrou pendant le fork : la liste ne bouge pas pendant
+     * que l'enfant la recopie. */
+    pthread_mutex_lock(&tracked_lock);
     pid_t pid = fork();
     if (pid < 0) { /* echec */
+        pthread_mutex_unlock(&tracked_lock);
         close(to_child[0]);
         close(to_child[1]);
         close(from_child[0]);
@@ -92,6 +148,13 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
 
     if (pid == 0) {
         /* ===== Ici, nous sommes dans l'ENFANT (l'ouvrier) ===== */
+        /* Fermer les tuyaux des ouvriers precedents, copies par fork. On ne
+         * reprend pas le verrou : sa copie est restee fermee dans l'enfant. */
+        for (int i = 0; i < tracked_count; i++) {
+            if (tracked_pipes[i] != to_child[0] && tracked_pipes[i] != from_child[1]) {
+                close(tracked_pipes[i]);
+            }
+        }
         close(to_child[1]);   /* l'enfant n'ecrit pas dans son tuyau d'entree */
         close(from_child[0]); /* ni ne lit son tuyau de sortie */
         FILE *input = fdopen(to_child[0], "r");
@@ -104,8 +167,11 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
     }
 
     /* ===== Ici, nous sommes dans le PARENT (le chef) ===== */
+    pthread_mutex_unlock(&tracked_lock);
     close(to_child[0]);   /* le chef ne lit pas le tuyau d'entree de l'enfant */
     close(from_child[1]); /* ni n'ecrit dans son tuyau de sortie */
+    track_pipe(to_child[1]);   /* les futurs enfants devront fermer ces deux bouts */
+    track_pipe(from_child[0]);
     process->pid = pid;
     process->to_child = fdopen(to_child[1], "w");
     process->from_child = fdopen(from_child[0], "r");
@@ -114,19 +180,18 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
 
 int pf_process_wait(PfProcess *process) {
     int status = 0;
-    if (process->to_child != NULL) {
-        fclose(process->to_child);
-        process->to_child = NULL;
-    }
-    if (process->from_child != NULL) {
-        fclose(process->from_child);
-        process->from_child = NULL;
-    }
+    close_tracked(&process->to_child);
+    close_tracked(&process->from_child);
     if (waitpid(process->pid, &status, 0) < 0) {
         return -1;
     }
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
+
+void pf_process_close_input(PfProcess *process) {
+    close_tracked(&process->to_child);
+}
+
 
 /* ---------- Fichiers et dossiers ---------- */
 

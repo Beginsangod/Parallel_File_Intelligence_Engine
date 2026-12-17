@@ -49,7 +49,7 @@ static void handle_search(const ProtocolRequest *request) {
         if (n >= 0) {
             total_matches += n; 
         } else {
-            fprintf(stderr, "le fichier: %s est illisible", files.items[i].path);
+            fprintf(stderr, "le fichier: %s est illisible\n", files.items[i].path);
         }
         /* 5. progress (i + 1) / files.count */
         progress = (i + 1) / (int)files.count;

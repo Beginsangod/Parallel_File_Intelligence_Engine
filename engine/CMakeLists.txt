@@ -63,3 +63,13 @@ add_executable(test_search tests/test_search.c)
 target_link_libraries(test_search PRIVATE engine_core)
 target_compile_definitions(test_search PRIVATE FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 add_test(NAME search COMMAND test_search)
+
+add_executable(test_platform tests/test_scheduler.c)
+target_link_libraries(test_platform PRIVATE engine_core)
+target_compile_definitions(test_search PRIVATE FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+add_test(NAME platform COMMAND test_scheduler)
+
+add_executable(test_platform tests/test_platform.c)
+target_link_libraries(test_platform PRIVATE engine_core)
+target_compile_definitions(test_search PRIVATE FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+add_test(NAME platform COMMAND test_platform)
