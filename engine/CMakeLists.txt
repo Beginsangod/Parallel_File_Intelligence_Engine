@@ -74,3 +74,16 @@ add_test(NAME scheduler COMMAND test_scheduler)
 add_executable(test_platform tests/test_platform.c)
 target_link_libraries(test_platform PRIVATE engine_core)
 add_test(NAME platform COMMAND test_platform)
+
+# Tests ajoutes sur main (doublons et analyse).
+add_executable(test_duplicate tests/test_duplicate.c)
+target_link_libraries(test_duplicate PRIVATE engine_core)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp/duplicate")
+target_compile_definitions(test_duplicate PRIVATE TEST_TMP_DIR="${CMAKE_BINARY_DIR}/test-tmp/duplicate" )
+add_test(NAME duplicate COMMAND test_duplicate)
+
+add_executable(test_analyzer tests/test_analyzer.c)
+target_link_libraries(test_analyzer PRIVATE engine_core)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp/analyzer")
+target_compile_definitions(test_analyzer PRIVATE TEST_TMP_DIR="${CMAKE_BINARY_DIR}/test-tmp/analyzer" )
+add_test(NAME analyzer COMMAND test_analyzer)
