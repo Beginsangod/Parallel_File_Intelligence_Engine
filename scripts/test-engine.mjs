@@ -2,7 +2,9 @@
 // des commandes JSON (une par ligne) et on verifie les evenements recus.
 // Utilisation (depuis la racine du projet) : npm run test:engine
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -182,4 +184,68 @@ test("scan puis search a la suite : chaque commande garde son request_id", async
   assert.equal(first.at(-1).event, "completed");
   assert.equal(only(second, "match").length, 1);
   assert.equal(second.at(-1).event, "completed");
+});
+
+// ---------- Commande "cancel" ----------
+
+// Un dossier temporaire avec beaucoup de fichiers : la recherche dure assez
+// longtemps pour qu'un "cancel" arrive pendant qu'elle tourne.
+function makeBigDirectory(fileCount) {
+  const directory = mkdtempSync(path.join(tmpdir(), "pfie-cancel-"));
+  for (let i = 0; i < fileCount; i++) {
+    writeFileSync(path.join(directory, `f${i}.txt`), "ligne de test sans rien\n".repeat(40));
+  }
+  return directory;
+}
+
+test("cancel pendant une recherche : cancelled, jamais completed", async () => {
+  const directory = makeBigDirectory(2000);
+  try {
+    // search puis cancel a la suite : le moteur lit "cancel" pendant qu'il
+    // liste encore les fichiers, donc l'arret arrive avant la fin.
+    const events = await runEngine([
+      { request_id: "k1", command: "search", directory, keyword: "needle" },
+      { request_id: "k1", command: "cancel" }
+    ]);
+    const mine = events.filter((event) => event.request_id === "k1");
+    assert.equal(mine[0].event, "started");
+    assert.equal(mine.at(-1).event, "cancelled", "le travail doit finir par cancelled");
+    assert.equal(only(mine, "completed").length, 0, "pas de completed apres une annulation");
+    assert.equal(only(mine, "error").length, 0, "le cancel a bien trouve le travail");
+    const cancelled = mine.at(-1);
+    assert.equal(cancelled.total_files, 2000);
+    assert.ok(cancelled.processed_files < cancelled.total_files, "arrete avant la fin");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("apres un cancel, la recherche suivante marche normalement", async () => {
+  const directory = makeBigDirectory(2000);
+  try {
+    const events = await runEngine([
+      { request_id: "k2", command: "search", directory, keyword: "needle" },
+      { request_id: "k2", command: "cancel" },
+      search("k3", "ERROR") // le drapeau d'annulation doit avoir ete remis a zero
+    ]);
+    const next = events.filter((event) => event.request_id === "k3");
+    assert.equal(next.at(-1).event, "completed");
+    assert.equal(only(next, "match").length, 1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("cancel d'un travail inconnu ou deja termine : error", async () => {
+  const events = await runEngine([
+    { request_id: "inconnu", command: "cancel" },
+    search("k4", "ERROR"),
+    { request_id: "k4", command: "cancel" } // k4 est sans doute deja fini
+  ]);
+  const unknown = events.filter((event) => event.request_id === "inconnu");
+  assert.deepEqual(unknown.map((event) => event.event), ["error"]);
+  // k4 finit soit par completed (cancel arrive trop tard -> error en plus),
+  // soit par cancelled : jamais les deux.
+  const k4 = events.filter((event) => event.request_id === "k4");
+  assert.ok(only(k4, "completed").length + only(k4, "cancelled").length === 1);
 });

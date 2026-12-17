@@ -26,6 +26,7 @@ add_library(engine_core
   src/process_manager.c
   src/thread_manager.c
   src/aggregator.c
+  src/cancel.c
   src/platform/platform_${CMAKE_SYSTEM_NAME}.c
 )
 
@@ -64,6 +65,11 @@ target_link_libraries(test_search PRIVATE engine_core)
 target_compile_definitions(test_search PRIVATE FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 add_test(NAME search COMMAND test_search)
 
+# Test du drapeau d'annulation (commande "cancel").
+add_executable(test_cancel tests/test_cancel.c)
+target_link_libraries(test_cancel PRIVATE engine_core)
+add_test(NAME cancel COMMAND test_cancel)
+
 # Test du scheduler (repartition des fichiers entre processus).
 # Chaque test doit avoir un nom de cible et un nom de test uniques.
 add_executable(test_scheduler tests/test_scheduler.c)
@@ -87,3 +93,17 @@ target_link_libraries(test_analyzer PRIVATE engine_core)
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp/analyzer")
 target_compile_definitions(test_analyzer PRIVATE TEST_TMP_DIR="${CMAKE_BINARY_DIR}/test-tmp/analyzer" )
 add_test(NAME analyzer COMMAND test_analyzer)
+
+# Test du gestionnaire de threads (repartition d'un travail entre N threads).
+# Il est ecrit AVANT le code : il appelle thread_manager_run() et CancelFlag,
+# qui n'existent pas encore dans thread_manager.h / thread_manager.c.
+# Il est donc desactive par defaut, sinon toute la compilation echoue.
+# Quand thread_manager_run() sera ecrit, activez-le avec :
+#   cmake -S . -B build-mingw -DPFIE_TEST_THREAD_MANAGER=ON
+# puis passez l'option a ON ici pour que tout le groupe le lance.
+option(PFIE_TEST_THREAD_MANAGER "Compiler le test du thread manager" OFF)
+if(PFIE_TEST_THREAD_MANAGER)
+  add_executable(test_thread_manager tests/test_thread_manager.c)
+  target_link_libraries(test_thread_manager PRIVATE engine_core)
+  add_test(NAME thread_manager COMMAND test_thread_manager)
+endif()

@@ -58,6 +58,15 @@ const EngineContext = createContext<EngineState | null>(null);
 
 function applyEvent(job: Job, event: EngineEvent): Job {
   const events = [...job.events, event];
+
+  // Annulation : le bouton "Annuler" passe le job en "cancelled" tout de suite,
+  // sans attendre le moteur. Le moteur peut encore envoyer quelques
+  // progress/match deja en route : on les garde dans le journal (events),
+  // mais ils ne doivent pas changer le statut. Seul "cancelled" compte encore.
+  if (job.status === "cancelled" && event.event !== "cancelled") {
+    return { ...job, events };
+  }
+
   switch (event.event) {
     case "progress":
       return { ...job, events, processedFiles: event.processed_files, totalFiles: event.total_files };
@@ -75,6 +84,15 @@ function applyEvent(job: Job, event: EngineEvent): Job {
       };
     case "error":
       return { ...job, events, status: "error", error: event.message };
+    case "cancelled":
+      // Confirmation du moteur : il s'est arrete apres processed_files fichiers.
+      return {
+        ...job,
+        events,
+        status: "cancelled",
+        processedFiles: event.processed_files,
+        totalFiles: event.total_files
+      };
     case "scan_result":
       // On convertit les noms du protocole (snake_case) vers ceux de l'interface (camelCase).
       // Le statut "completed" arrive juste apres, dans un evenement separe.
@@ -153,10 +171,12 @@ export function EngineProvider({ children }: { children: ReactNode }) {
     const id = currentJob.id;
     setJobs((current) => current.map((item) => (item.id === id ? { ...item, status: "cancelled" } : item)));
     try {
-      // A verifier avec PROTOCOL.md : on renvoie le meme request_id avec la commande "cancel".
+      // Voir docs/PROTOCOL.md : on renvoie le request_id du travail a arreter,
+      // avec la commande "cancel". Le moteur repond par l'evenement "cancelled".
       await window.fileEngine.engine.send({ request_id: id, command: "cancel" });
     } catch {
       // On ignore : le travail est deja marque comme annule dans l'interface.
+      // (Si le moteur avait deja fini, il repond "error", ignore aussi : voir applyEvent.)
     }
   }, [currentJob]);
 

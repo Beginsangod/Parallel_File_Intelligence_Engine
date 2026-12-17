@@ -8,6 +8,8 @@ export type EngineEvent =
   | { request_id: string; event: "match"; file: string; line: number; content: string }
   | { request_id: string; event: "completed"; total_matches: number; processed_files: number }
   | { request_id: string; event: "error"; message: string }
+  // Envoye par le moteur quand un travail a ete arrete par la commande "cancel".
+  | { request_id: string; event: "cancelled"; processed_files: number; total_files: number }
   // Envoye par le moteur C (handle_scan dans main.c) avec les statistiques du dossier.
   | {
       request_id: string;
