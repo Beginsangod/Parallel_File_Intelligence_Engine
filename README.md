@@ -76,7 +76,7 @@ ctest --test-dir build-mingw --output-on-failure
 ## Limites actuelles
 
 - `search`, `scan`, `analyze` et `duplicate` sont des stubs documentes;
-- `cancel` est reconnu mais n'annule pas encore un traitement;
+- `cancel` arrete `search` entre deux fichiers (un fichier commence est lu jusqu'au bout) ; pour `scan`, l'arret n'a lieu qu'a la fin du parcours (voir `docs/PROTOCOL.md`);
 - l'ordonnanceur processus/threads n'est pas implemente;
 - les donnees du Dashboard sont des placeholders explicitement marques comme fictives;
 - Electron lance uniquement le moteur configure par CMake.

@@ -1,4 +1,5 @@
 #include "protocol.h"
+#include "platform.h"
 
 #include <cJSON.h>
 #include <stdio.h>
@@ -83,16 +84,37 @@ int protocol_parse_line(const char *line, ProtocolRequest *request) {
     return request->request_id != NULL && request->command != NULL;
 }
 
+/* Verrou de stdout. "ready" vaut 0 tant que protocol_init n'a pas ete
+ * appele (cas des tests unitaires, qui n'ont qu'un thread) : on ecrit
+ * alors sans verrou. */
+static PfMutex output_lock;
+static int output_lock_ready = 0;
+
+void protocol_init(void) {
+    if (!output_lock_ready) {
+        pf_mutex_init(&output_lock);
+        output_lock_ready = 1;
+    }
+}
+
 static int emit_object(cJSON *object) {
     char *json = cJSON_PrintUnformatted(object);
     if (json == NULL) {
         return 0;
     }
+    /* Une ligne entiere (printf + fflush) a la fois : un autre thread
+     * ne peut pas glisser sa ligne au milieu de la notre. */
+    if (output_lock_ready) {
+        pf_mutex_lock(&output_lock);
+    }
     int result = printf("%s\n", json) >= 0;
-    free(json);
     if (result && fflush(stdout) != 0){
         result = 0;
     }
+    if (output_lock_ready) {
+        pf_mutex_unlock(&output_lock);
+    }
+    free(json);
     return result;
 }
 
@@ -172,6 +194,18 @@ int protocol_emit_error(const char *request_id, const char *message) {
         return 0;
     }
     cJSON_AddStringToObject(event, "message", message);
+    int result = emit_object(event);
+    cJSON_Delete(event);
+    return result;
+}
+
+int protocol_emit_cancelled(const char *request_id, int processed, int total) {
+    cJSON *event = base_event(request_id, "cancelled");
+    if (event == NULL) {
+        return 0;
+    }
+    cJSON_AddNumberToObject(event, "processed_files", processed);
+    cJSON_AddNumberToObject(event, "total_files", total);
     int result = emit_object(event);
     cJSON_Delete(event);
     return result;

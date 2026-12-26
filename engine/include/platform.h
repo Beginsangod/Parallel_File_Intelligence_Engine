@@ -13,6 +13,7 @@
 #ifdef _WIN32
 #include <windows.h>
 
+
 typedef HANDLE PfThread; /*thread windows*/
 
 typedef CRITICAL_SECTION PfMutex; /*verrou windows*/

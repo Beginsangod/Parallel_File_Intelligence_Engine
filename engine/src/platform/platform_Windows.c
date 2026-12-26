@@ -161,6 +161,14 @@ int pf_process_wait(PfProcess *process) {
     return (int)code;
 }
 
+void pf_process_close_input(PfProcess *process) {
+    if (process->to_child != NULL) {
+        fclose(process->to_child);
+        process->to_child = NULL;
+    }
+}
+
+
 /* ---------- Fichiers et dossiers ---------- */
 
 FILE *pf_open_for_reading(const char *path) {
