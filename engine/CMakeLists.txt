@@ -40,6 +40,11 @@ else()
   target_compile_options(engine_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+if(UNIX AND NOT APPLE)
+    target_compile_options(engine_core PRIVATE -fsanitize=thread -g)
+    target_link_options(engine_core PRIVATE -fsanitize=thread)
+endif()
+
 add_executable(file_engine src/main.c)
 target_compile_features(file_engine PUBLIC c_std_11)
 target_link_libraries(file_engine PRIVATE engine_core)
@@ -48,6 +53,11 @@ if(MSVC)
   target_compile_options(file_engine PRIVATE /W4)
 else()
   target_compile_options(file_engine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(UNIX AND NOT APPLE)
+    target_compile_options(file_engine PRIVATE -fsanitize=thread -g)
+    target_link_options(file_engine PRIVATE -fsanitize=thread)
 endif()
 
 add_executable(test_protocol tests/test_protocol.c)
@@ -94,16 +104,13 @@ file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp/analyzer")
 target_compile_definitions(test_analyzer PRIVATE TEST_TMP_DIR="${CMAKE_BINARY_DIR}/test-tmp/analyzer" )
 add_test(NAME analyzer COMMAND test_analyzer)
 
-# Test du gestionnaire de threads (repartition d'un travail entre N threads).
-# Il est ecrit AVANT le code : il appelle thread_manager_run() et CancelFlag,
-# qui n'existent pas encore dans thread_manager.h / thread_manager.c.
-# Il est donc desactive par defaut, sinon toute la compilation echoue.
-# Quand thread_manager_run() sera ecrit, activez-le avec :
-#   cmake -S . -B build-mingw -DPFIE_TEST_THREAD_MANAGER=ON
-# puis passez l'option a ON ici pour que tout le groupe le lance.
-option(PFIE_TEST_THREAD_MANAGER "Compiler le test du thread manager" OFF)
-if(PFIE_TEST_THREAD_MANAGER)
-  add_executable(test_thread_manager tests/test_thread_manager.c)
-  target_link_libraries(test_thread_manager PRIVATE engine_core)
-  add_test(NAME thread_manager COMMAND test_thread_manager)
-endif()
+add_executable(test_thread_manager tests/test_thread_manager.c)
+target_link_libraries(test_thread_manager PRIVATE engine_core)
+add_test(NAME thread_manager COMMAND test_thread_manager)
+
+add_executable(test_aggregator tests/test_aggregator.c)
+target_link_libraries(test_aggregator PRIVATE engine_core)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp/aggregator")
+target_compile_definitions(test_aggregator PRIVATE TEST_TMP_DIR="${CMAKE_BINARY_DIR}/test-tmp/aggregator")
+add_test(NAME aggregator COMMAND test_aggregator)
+
