@@ -249,3 +249,102 @@ test("cancel d'un travail inconnu ou deja termine : error", async () => {
   const k4 = events.filter((event) => event.request_id === "k4");
   assert.ok(only(k4, "completed").length + only(k4, "cancelled").length === 1);
 });
+
+const command = (id, name, directory, extra = {}) => ({
+  request_id: id, command: name, directory, ...extra
+});
+
+function makeTempDir(files) {
+  const dir = mkdtempSync(path.join(tmpdir(), "pfie-"));
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(path.join(dir, name), content);
+  }
+  return dir;
+}
+
+test("analyze sur les fixtures : progress 0/2 puis 2/2, completed sans match", async () => {
+  const events = await runEngine([command("a1", "analyze", "tests/fixtures")]);
+  assert.equal(events[0].event, "started");
+  assert.equal(events[1].event, "progress");
+  assert.equal(events[1].processed_files, 0);
+  assert.equal(events[1].total_files, 2);
+  const progress = only(events, "progress");
+  assert.equal(progress.at(-1).processed_files, 2);
+  assert.equal(only(events, "match").length, 0);
+  const done = events.at(-1);
+  assert.equal(done.event, "completed");
+  assert.equal(done.total_matches, 0);
+  assert.equal(done.processed_files, 2);
+});
+
+test("analyze : le progress ne recule jamais, avec 1, 2 et 4 threads", async () => {
+  const files = {};
+  for (let i = 0; i < 50; i++) files[`f${i}.txt`] = `contenu ${i}\n`;
+  const dir = makeTempDir(files);
+  try {
+    for (const threads of [1, 2, 4]) {
+      const events = await runEngine([
+        command("a2", "analyze", dir, { threads_per_process: threads })
+      ]);
+      const values = only(events, "progress").map((event) => event.processed_files);
+      assert.deepEqual(values, [...Array(51).keys()]);   // 0, 1, 2, ... 50
+      assert.equal(events.at(-1).event, "completed");
+      assert.equal(events.at(-1).processed_files, 50);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("analyze et duplicate sur un dossier vide : 0/0 puis completed 0", async () => {
+  const dir = makeTempDir({});
+  try {
+    for (const name of ["analyze", "duplicate"]) {
+      const events = await runEngine([command("e1", name, dir)]);
+      assert.equal(events[1].event, "progress");
+      assert.equal(events[1].total_files, 0);
+      assert.equal(events.at(-1).event, "completed");
+      assert.equal(events.at(-1).total_matches, 0);
+      assert.equal(events.at(-1).processed_files, 0);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("duplicate : compte les fichiers en trop (2 groupes : 2 et 3 fichiers)", async () => {
+  const dir = makeTempDir({
+    "a1.txt": "aaaa", "a2.txt": "aaaa",
+    "b1.txt": "bbbb", "b2.txt": "bbbb", "b3.txt": "bbbb",
+    "c1.txt": "cccc"
+  });
+  try {
+    const events = await runEngine([command("d1", "duplicate", dir)]);
+    const progress = only(events, "progress");
+    assert.equal(progress[0].processed_files, 0);
+    assert.equal(progress[0].total_files, 6);
+    assert.equal(progress.at(-1).processed_files, 6);
+    const done = events.at(-1);
+    assert.equal(done.event, "completed");
+    assert.equal(done.total_matches, 3);       // (2-1) + (3-1)
+    assert.equal(done.processed_files, 6);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("duplicate sur les fixtures : aucun doublon", async () => {
+  const events = await runEngine([command("d2", "duplicate", "tests/fixtures")]);
+  assert.equal(events.at(-1).total_matches, 0);
+  assert.equal(events.at(-1).processed_files, 2);
+});
+
+test("analyze et duplicate sans dossier ou dossier inconnu : error, pas de completed", async () => {
+  for (const name of ["analyze", "duplicate"]) {
+    for (const directory of [undefined, "/dossier/qui/n/existe/pas"]) {
+      const events = await runEngine([command("x1", name, directory)]);
+      assert.equal(events.at(-1).event, "error");
+      assert.equal(only(events, "completed").length, 0);
+    }
+  }
+});

@@ -1,7 +1,11 @@
 #include "protocol.h"
 #include "search.h"
 #include "scanner.h"
+#include "Analyzer.h"
+#include "duplicate.h"
 #include "cancel.h"
+#include "aggregator.h"
+#include "thread_manager.h"
 
 #include "platform.h"
 
@@ -42,87 +46,112 @@ typedef struct {
 } CurrentJob;
 
 static CurrentJob current_job;
+static int load_files(const ProtocolRequest *request, FileList *files);
 
 typedef struct {
-    const char *request_id;
-} SearchContext;
+    const FileList *files;
+    const char *keyword;
+    int case_sensitive;
+    Aggregator *agg;
+} SearchJob;
 
-static void on_match(const char *file, int line, const char *content, void *user) {
-    const SearchContext *ctx = (const SearchContext *)user;
-    protocol_emit_match(ctx->request_id, file, line, content);
+typedef struct {
+    const FileList *files;
+    FileAnalysis *results;     /* results[index] : une case par fichier, une seule écriture chacune */
+    Aggregator *agg;
+} AnalyzeJob;
+
+/* Tâche pour toute les fonctionnalités. */
+static int search_task(size_t index, void *user) {
+    SearchJob *job = (SearchJob *)user;
+    int n = search_file(job->files->items[index].path, job->keyword, job->case_sensitive, aggregator_on_match, job->agg);
+    aggregator_file_done(job->agg, n >= 0);
+    if (n < 0) {
+        fprintf(stderr, "Fichier %s illisible", job->files->items[index].path);
+    }
+    if (n >= 0) return 0;
+
+    return 1; 
 }
 
-static void handle_search(const ProtocolRequest *request, const CancelFlag *cancel) {
+static int analyze_task(size_t index, void *user) {
+    AnalyzeJob *job = (AnalyzeJob *)user;
+    int status = analyzer_analyse_file(job->files->items[index].path, &job->results[index]);
+    aggregator_file_done(job->agg, status == 0);
+    if (status == 0){
+        fprintf(stderr, "Fichier illisible");
+        return 0;
+    }
+    return 1;
+}
+
+/* Vérifie le dossier et le scanne. Retourne 1 si ok, 0 si une erreur a été émise. */
+static int load_files(const ProtocolRequest *request, FileList *files) {
     if (request->directory == NULL || request->directory[0] == '\0')
     {
         protocol_emit_error(request->request_id , "not Directory path");
-        return;
+        return 0;
     }
+
+    if (!scanner_collect(request->directory, files)) {
+        protocol_emit_error(request->request_id, "unreadable folder");
+        file_list_free(files);
+        return 0;
+    }
+    return 1;
+}
+
+static void handle_search(const ProtocolRequest *request, const CancelFlag *cancel) {
     if (request->keyword == NULL || request->keyword[0] == '\0')
     {
         protocol_emit_error(request->request_id, "not keyword");
         return;
     }
-
+    
     FileList files;
     file_list_init(&files);
-    if (!scanner_collect(request->directory, &files)) {
-        protocol_emit_error(request->request_id, "unreadable folder");
+    if(load_files(request, &files)){
+        return;
+    } 
+
+    Aggregator *agg =  aggregator_create(request->request_id, (int)files.count);
+    if (agg == NULL)
+    {
+        protocol_emit_error(request->request_id, "Echec initialisation de l'aggregator");
+        return;
+    }
+    
+    SearchJob job;
+    job.agg = agg;
+    job.case_sensitive = request->case_sensitive;
+    job.files = &files;
+    job.keyword = request->keyword;
+
+    if(thread_manager_run(files.count, request->threads_per_process, search_task, &job, cancel) == -1){
+        protocol_emit_error(request->request_id, "Le thread Manager a rencontré un problème");
+        aggregator_destroy(agg);
         file_list_free(&files);
         return;
     }
 
-    SearchContext ctx = { request->request_id };
-    int total_matches = 0;
-    int progress = 0;
-    protocol_emit_progress(request->request_id, progress, (int)files.count);
-
-    for (size_t i = 0; i < files.count; i++) {
-        /* Annulation : on regarde le drapeau avant chaque fichier.
-         * S'il est leve, on previent l'interface ("cancelled" avec le nombre
-         * de fichiers deja traites) et on s'arrete sans envoyer "completed".
-         * Limite : un fichier deja commence est lu jusqu'au bout, donc sur un
-         * tres gros fichier l'arret peut prendre un peu de temps. */
-        if (cancel_flag_is_set(cancel)) {
-            protocol_emit_cancelled(request->request_id, (int)i, (int)files.count);
-            file_list_free(&files);
-            return;
-        }
-
-        int n = search_file(files.items[i].path, request->keyword, request->case_sensitive, on_match, &ctx);
-        /* 4. n >= 0 : ajouter à total_matches ; n == -1 : fichier illisible (voir plus bas) */
-        if (n >= 0) {
-            total_matches += n; 
-        } else {
-            fprintf(stderr, "le fichier: %s est illisible\n", files.items[i].path);
-        }
-        /* 5. progress (i + 1) / files.count */
-        progress = (i + 1) / (int)files.count;
-        protocol_emit_progress(request->request_id, (int)(i + 1), (int)files.count);
+    if(cancel_flag_is_set(cancel)) {
+        aggregator_cancelled(agg);
+    } else {
+        aggregator_finish(agg);
     }
-
-    /* 6. completed : total_matches, nombre de fichiers traités */
-    protocol_emit_completed(request->request_id, total_matches, (int)files.count);
+    aggregator_destroy(agg);
     file_list_free(&files);
 }
 
 /* La commande "scan" : les statistiques d'un dossier, pour la page Data Explorer. */
 static void handle_scan(const ProtocolRequest *request, const CancelFlag *cancel) {
-    /* 1. Verifier qu'on a bien recu un dossier. */
-    if (request->directory == NULL || request->directory[0] == '\0') {
-        protocol_emit_error(request->request_id, "not Directory path");
-        return;
-    }
-
     /* 2. Lancer le chronometre, puis le scanner. */
     double started_at = pf_now_ms();
     FileList files;
     file_list_init(&files);
-    if (!scanner_collect(request->directory, &files)) {
-        protocol_emit_error(request->request_id, "unreadable folder");
-        file_list_free(&files);
+    if(load_files(request, &files)){
         return;
-    }
+    } 
 
     /* Annulation : scanner_collect ne peut pas etre interrompu en route,
      * donc on ne verifie qu'apres. Si "cancel" est arrive pendant le
@@ -143,6 +172,76 @@ static void handle_scan(const ProtocolRequest *request, const CancelFlag *cancel
     file_list_free(&files);
 }
 
+static void handle_analyse(const ProtocolRequest *request, const CancelFlag *cancel) {
+    FileList files;
+    load_files(request, &files);
+    
+    Aggregator *agg = aggregator_create(request->request_id, (int)files.count);
+    if (agg == NULL)
+    {
+        protocol_emit_error(request->request_id, "Echec initialisation de l'aggregator");
+        return;
+    }
+
+    AnalyzeJob job;
+    job.agg = agg;
+    job.files = &files;
+    job.results = malloc(files.count * sizeof(FileAnalysis));
+
+    if(thread_manager_run(files.count, request->threads_per_process, analyze_task, &job, cancel) == -1){
+        protocol_emit_error(request->request_id, "Le thread Manager a rencontré un problème");
+        aggregator_destroy(agg);
+        file_list_free(&files);
+        analyzer_file_info_free(job.results);
+        return;
+    }
+
+    if(cancel_flag_is_set(cancel)) {
+        aggregator_cancelled(agg);
+    } else {
+        aggregator_finish(agg);
+    }
+    aggregator_destroy(agg);
+    file_list_free(&files);
+    analyzer_file_info_free(job.results);
+}
+
+static void handle_duplicate(const ProtocolRequest *request, const CancelFlag *cancel) {
+    FileList files;
+    if(load_files(request, &files)){
+        return;
+    } 
+    protocol_emit_progress(request->request_id, 0, (int)files.count);
+
+    if(cancel_flag_is_set(cancel)) {
+        protocol_emit_cancelled(request->request_id, request->processes, (int)files.count);
+        file_list_free(&files);
+        return;
+    } 
+
+    DuplicateReport report;
+    duplicate_report_init(&report);
+    if(duplicate_find_groups(&files, &report) != 0) {
+        protocol_emit_error(request->request_id , "Duplicate failed");
+        file_list_free(&files);
+        duplicate_report_free(&report);
+        return ;
+    }
+
+    int extra = 0;
+
+    for (size_t i = 0; i < report.count; i++)
+    {
+        extra += report.groups[i].count - 1;
+    }
+    
+    protocol_emit_progress(request->request_id, request->processes, (int)files.count);
+    protocol_emit_completed(request->request_id, extra, request->processes);
+
+    duplicate_report_free(&report);
+    file_list_free(&files);
+}
+
 /* Le thread de travail : execute UNE commande, puis se termine.
  * Il recoit une copie de la requete et la libere lui-meme a la fin. */
 static void run_job(void *argument) {
@@ -153,10 +252,10 @@ static void run_job(void *argument) {
         handle_scan(request, cancel);
     } else if (strcmp(request->command, "search") == 0) {
         handle_search(request, cancel);
-    } else {
-        /* "analyze" et "duplicate" : pas encore branches, reponse vide. */
-        protocol_emit_progress(request->request_id, 0, 0);
-        protocol_emit_completed(request->request_id, 0, 0);
+    } else if (strcmp(request->command, "analyZe") == 0) {
+        handle_analyse(request, cancel);
+    } else if (strcmp(request->command, "duplicate") == 0) {
+        handle_duplicate(request, cancel);
     }
 
     protocol_request_free(request);
