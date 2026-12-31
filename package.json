@@ -8,7 +8,8 @@
     "build": "npm run build --workspace desktop",
     "start": "npm run start --workspace desktop",
     "dev": "npm run dev --workspace desktop",
-    "typecheck": "npm run typecheck --workspace desktop"
+    "typecheck": "npm run typecheck --workspace desktop",
+    "test:engine": "node --test scripts/test-engine.mjs"
   },
   "allowScripts": {
     "electron@35.7.5": true,
