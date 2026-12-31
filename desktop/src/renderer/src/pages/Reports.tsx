@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { Job, useEngine } from "../engine/EngineContext";
+import { jobSummary } from "../engine/summary";
 
 function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
@@ -26,7 +27,11 @@ function toJson(job: Job): string {
       status: job.status,
       processed_files: job.processedFiles,
       total_matches: job.totalMatches,
-      matches: job.matches
+      matches: job.matches,
+      // Resultats propres a chaque commande (absents si la commande ne les produit pas)
+      scan: job.scan,
+      analysis: job.analysis,
+      duplicate_groups: job.command === "duplicate" ? job.duplicateGroups : undefined
     },
     null,
     2
@@ -38,6 +43,14 @@ function csvCell(value: string | number): string {
 }
 
 function toCsv(job: Job): string {
+  // Doublons : une ligne par fichier, avec le numero de son groupe.
+  if (job.command === "duplicate") {
+    const rows = ["group,size,file"];
+    job.duplicateGroups.forEach((group, index) => {
+      for (const file of group.paths) rows.push([csvCell(index + 1), csvCell(group.size), csvCell(file)].join(","));
+    });
+    return rows.join("\n");
+  }
   const lines = ["file,line,content"];
   for (const item of job.matches) {
     lines.push([csvCell(item.file), csvCell(item.line), csvCell(item.content)].join(","));
@@ -52,10 +65,13 @@ function toTxt(job: Job): string {
     `Repertoire : ${job.directory}`,
     `Mot : ${job.keyword || "-"}`,
     `Fichiers traites : ${job.processedFiles}`,
-    `Correspondances : ${job.totalMatches}`,
+    `Resultat : ${jobSummary(job)}`,
     ""
   ];
-  const body = job.matches.map((item) => `${item.file}:${item.line}: ${item.content}`);
+  const body =
+    job.command === "duplicate"
+      ? job.duplicateGroups.flatMap((group, index) => [`Groupe ${index + 1} (${group.size} octets) :`, ...group.paths.map((file) => `  ${file}`)])
+      : job.matches.map((item) => `${item.file}:${item.line}: ${item.content}`);
   return [...header, ...body].join("\n");
 }
 
@@ -90,7 +106,7 @@ export function Reports() {
 
       {jobs.length === 0 ? (
         <section className="rounded-lg border border-slate-200 bg-white p-5 text-sm text-slate-500">
-          Aucun rapport disponible. Lancez une recherche depuis la page Search.
+          Aucun rapport disponible. Lancez un travail depuis la page Search ou Explorer.
         </section>
       ) : (
         <div className="flex flex-wrap items-start gap-4">
@@ -120,7 +136,7 @@ export function Reports() {
                         <td className="border-t border-slate-100 px-3 py-2">{job.command}</td>
                         <td className="border-t border-slate-100 px-3 py-2">{job.keyword || "-"}</td>
                         <td className="border-t border-slate-100 px-3 py-2 font-mono text-xs">{job.directory}</td>
-                        <td className="border-t border-slate-100 px-3 py-2">{job.totalMatches} correspondance(s)</td>
+                        <td className="border-t border-slate-100 px-3 py-2">{jobSummary(job)}</td>
                       </tr>
                     );
                   })}
@@ -150,8 +166,8 @@ export function Reports() {
                   <span className="font-medium text-slate-900">{selected.processedFiles}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-slate-500">Correspondances</span>
-                  <span className="font-medium text-slate-900">{selected.totalMatches}</span>
+                  <span className="text-slate-500">Resultat</span>
+                  <span className="text-right font-medium text-slate-900">{jobSummary(selected)}</span>
                 </div>
               </div>
 

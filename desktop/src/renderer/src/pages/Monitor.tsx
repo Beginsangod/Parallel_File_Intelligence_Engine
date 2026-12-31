@@ -24,7 +24,7 @@ export function Monitor() {
         <PageHeader title="Monitor" description="Etat des processus et threads." />
         <section className="rounded-lg border border-slate-200 bg-white p-5">
           <div className="text-sm text-slate-700">Aucun travail actif</div>
-          <p className="mt-2 text-sm text-slate-500">Lancez une recherche depuis la page Search.</p>
+          <p className="mt-2 text-sm text-slate-500">Lancez un travail depuis la page Search ou Explorer.</p>
         </section>
       </main>
     );

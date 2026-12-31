@@ -1,9 +1,13 @@
 import { FormEvent, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
-import { useEngine } from "../engine/EngineContext";
+import { latestJobOf, MAX_DISPLAYED_MATCHES, useEngine } from "../engine/EngineContext";
+import { formatCount } from "../engine/summary";
 
 export function Search() {
-  const { currentJob, start, cancel } = useEngine();
+  const { jobs, currentJob, start, cancel } = useEngine();
+  // Cette page n'affiche que les recherches : un scan lance depuis Explorer
+  // apres une recherche ne doit pas remplacer ses resultats.
+  const searchJob = latestJobOf(jobs, ["search"]);
   const [directory, setDirectory] = useState("");
   const [keyword, setKeyword] = useState("");
   const [processes, setProcesses] = useState(2);
@@ -11,7 +15,9 @@ export function Search() {
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [formError, setFormError] = useState("");
 
+  // Le moteur fait un travail a la fois, quelle que soit la page qui l'a lance.
   const running = currentJob?.status === "running";
+  const searchRunning = searchJob?.status === "running";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -35,8 +41,8 @@ export function Search() {
   }
 
   const percent =
-    currentJob && currentJob.totalFiles > 0
-      ? Math.round((currentJob.processedFiles / currentJob.totalFiles) * 100)
+    searchJob && searchJob.totalFiles > 0
+      ? Math.round((searchJob.processedFiles / searchJob.totalFiles) * 100)
       : 0;
 
   return (
@@ -109,7 +115,7 @@ export function Search() {
             <button
               type="button"
               onClick={cancel}
-              disabled={!running}
+              disabled={!searchRunning}
               className="rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700 disabled:opacity-50"
             >
               Annuler
@@ -129,12 +135,12 @@ export function Search() {
         <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{formError}</div>
       )}
 
-      {currentJob && currentJob.status === "running" && (
+      {searchJob && searchJob.status === "running" && (
         <div className="mt-4 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
           <div className="flex justify-between gap-2">
             <span>Recherche en cours...</span>
             <span>
-              {currentJob.processedFiles} / {currentJob.totalFiles || "?"} fichiers
+              {searchJob.processedFiles} / {searchJob.totalFiles || "?"} fichiers
             </span>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-indigo-200">
@@ -142,19 +148,19 @@ export function Search() {
           </div>
         </div>
       )}
-      {currentJob?.status === "completed" && (
+      {searchJob?.status === "completed" && (
         <div className="mt-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-          Recherche terminee : {currentJob.totalMatches} correspondance(s) dans {currentJob.processedFiles} fichier(s).
+          Recherche terminee : {formatCount(searchJob.totalMatches)} correspondance(s) dans {formatCount(searchJob.processedFiles)} fichier(s).
         </div>
       )}
-      {currentJob?.status === "cancelled" && (
+      {searchJob?.status === "cancelled" && (
         <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
           Recherche annulee.
         </div>
       )}
-      {currentJob?.status === "error" && (
+      {searchJob?.status === "error" && (
         <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {currentJob.error}
+          {searchJob.error}
         </div>
       )}
 
@@ -162,10 +168,10 @@ export function Search() {
         <div className="flex justify-between text-sm font-medium text-slate-700">
           <span>Resultats</span>
           <span className="font-normal text-slate-500">
-            {currentJob ? `${currentJob.matches.length} correspondance(s)` : ""}
+            {searchJob ? `${formatCount(searchJob.totalMatches)} correspondance(s)` : ""}
           </span>
         </div>
-        {!currentJob || currentJob.matches.length === 0 ? (
+        {!searchJob || searchJob.matches.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">Aucun resultat.</p>
         ) : (
           <div className="mt-3 max-h-96 overflow-auto rounded-md border border-slate-200">
@@ -178,7 +184,7 @@ export function Search() {
                 </tr>
               </thead>
               <tbody>
-                {currentJob.matches.map((item, index) => (
+                {searchJob.matches.map((item, index) => (
                   <tr key={index}>
                     <td className="border-t border-slate-100 px-3 py-2 font-mono text-xs">{item.file}</td>
                     <td className="border-t border-slate-100 px-3 py-2 text-right">{item.line}</td>
@@ -188,6 +194,12 @@ export function Search() {
               </tbody>
             </table>
           </div>
+        )}
+        {searchJob && searchJob.totalMatches > searchJob.matches.length && (
+          <p className="mt-2 text-sm text-slate-500">
+            Affichage limite aux {MAX_DISPLAYED_MATCHES} premieres correspondances sur{" "}
+            {formatCount(searchJob.totalMatches)}.
+          </p>
         )}
       </div>
     </main>

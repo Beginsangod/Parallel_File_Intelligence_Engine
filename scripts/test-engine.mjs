@@ -423,3 +423,45 @@ test("cancel avec plusieurs processus : cancelled, jamais completed", async () =
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+// ---------- Resultats detailles : analyze_result et duplicate_group ----------
+
+test("analyze : analyze_result avec les totaux, juste avant completed", async () => {
+  const dir = makeTempDir({ "a.txt": "un deux trois\nquatre\n", "b.txt": "cinq six\n" });
+  try {
+    const events = await runEngine([command("r1", "analyze", dir, { threads_per_process: 2 })]);
+    assert.equal(events.at(-1).event, "completed");
+    assert.equal(events.at(-2).event, "analyze_result");
+    const result = events.at(-2);
+    assert.equal(result.files, 2);
+    assert.equal(result.total_lines, 3);
+    assert.equal(result.total_words, 6);
+    assert.equal(result.total_bytes, 30);
+    assert.equal(result.binary_files, 0);
+    assert.equal(result.unreadable_files, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("duplicate : un duplicate_group par groupe, avec les chemins", async () => {
+  const dir = makeTempDir({
+    "a1.txt": "aaaa", "a2.txt": "aaaa",
+    "b1.txt": "bbbb", "b2.txt": "bbbb", "b3.txt": "bbbb",
+    "c1.txt": "cccc"
+  });
+  try {
+    const events = await runEngine([command("r2", "duplicate", dir)]);
+    const groups = only(events, "duplicate_group");
+    assert.equal(groups.length, 2);
+    const names = groups
+      .map((group) => group.paths.map((file) => path.basename(file)).sort().join(","))
+      .sort();
+    assert.deepEqual(names, ["a1.txt,a2.txt", "b1.txt,b2.txt,b3.txt"]);
+    assert.ok(groups.every((group) => group.size === 4));
+    assert.equal(events.at(-1).event, "completed");
+    assert.equal(events.at(-1).total_matches, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

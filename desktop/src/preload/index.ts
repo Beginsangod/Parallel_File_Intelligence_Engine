@@ -8,6 +8,19 @@ export type EngineEvent =
   | { request_id: string; event: "error"; message: string }
   // Envoye par le moteur quand un travail a ete arrete par la commande "cancel".
   | { request_id: string; event: "cancelled"; processed_files: number; total_files: number }
+  // Commande "analyze" : totaux sur tous les fichiers lus (avant "completed").
+  | {
+      request_id: string;
+      event: "analyze_result";
+      files: number;
+      total_bytes: number;
+      total_lines: number;
+      total_words: number;
+      binary_files: number;
+      unreadable_files: number;
+    }
+  // Commande "duplicate" : un groupe de fichiers identiques (un evenement par groupe).
+  | { request_id: string; event: "duplicate_group"; size: number; paths: string[] }
   // Envoye par le moteur C (handle_scan dans main.c) avec les statistiques du dossier.
   | {
       request_id: string;

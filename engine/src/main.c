@@ -213,11 +213,25 @@ static void handle_analyse(const ProtocolRequest *request, const CancelFlag *can
     if(cancel_flag_is_set(cancel)) {
         aggregator_cancelled(agg);
     } else {
+        /* Totaux pour l'interface (page Explorer) : evenement "analyze_result",
+         * envoye juste avant "completed". Une case dont le chemin est NULL est
+         * un fichier qui n'a pas pu etre lu (analyzer_analyse_file l'a remise
+         * a zero). */
+        long long ok_files = 0, bytes = 0, lines = 0, words = 0, binaries = 0;
+        for (size_t i = 0; i < files.count; i++) {
+            if (results[i].path == NULL) {
+                continue;
+            }
+            ok_files++;
+            bytes += (long long)results[i].size_bytes;
+            lines += (long long)results[i].line_count;
+            words += (long long)results[i].word_count;
+            binaries += results[i].is_binary ? 1 : 0;
+        }
+        protocol_emit_analyze_result(request->request_id, ok_files, bytes, lines, words,
+                                     binaries, (long long)files.count - ok_files);
         aggregator_finish(agg);
     }
-    /* NOTE : les resultats (lignes, mots, taille par fichier) sont calcules mais
-     * pas encore envoyes a l'interface : il faudra un evenement dedie dans
-     * docs/PROTOCOL.md (par exemple "analyze_result"). */
     aggregator_destroy(agg);
     free_analysis_results(results, files.count);
     file_list_free(&files);
@@ -249,12 +263,16 @@ static void handle_duplicate(const ProtocolRequest *request, const CancelFlag *c
         return ;
     }
 
-    /* Nombre de fichiers "en trop" : un groupe de 3 copies = 2 doublons. */
+    /* Nombre de fichiers "en trop" : un groupe de 3 copies = 2 doublons.
+     * Chaque groupe est aussi envoye a l'interface ("duplicate_group"), pour
+     * qu'elle puisse afficher quels fichiers sont identiques. */
     int extra = 0;
 
     for (size_t i = 0; i < report.count; i++)
     {
         extra += (int)report.groups[i].count - 1;
+        protocol_emit_duplicate_group(request->request_id, (long long)report.groups[i].file_size,
+                                      report.groups[i].paths, report.groups[i].count);
     }
     
     /* CORRECTION : tous les fichiers ont ete compares, donc processed_files =

@@ -1,5 +1,6 @@
 import { PageHeader } from "../components/PageHeader";
 import { useEngine } from "../engine/EngineContext";
+import { jobSummary } from "../engine/summary";
 
 const statusLabel = {
   running: "En cours",
@@ -76,7 +77,8 @@ export function Dashboard() {
                     <td className="border-t border-slate-100 px-3 py-2">{job.command}</td>
                     <td className="border-t border-slate-100 px-3 py-2 font-mono text-xs">{job.directory}</td>
                     <td className="border-t border-slate-100 px-3 py-2">
-                      {job.status === "error" ? job.error : `${job.totalMatches} correspondance(s)`}
+                      {/* Resultat adapte a la commande (correspondances, fichiers, lignes, doublons) */}
+                      {jobSummary(job)}
                     </td>
                     <td className="border-t border-slate-100 px-3 py-2">
                       <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusStyle[job.status]}`}>

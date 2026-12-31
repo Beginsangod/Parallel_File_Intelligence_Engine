@@ -226,3 +226,38 @@ int protocol_emit_cancelled(const char *request_id, int processed, int total) {
     cJSON_Delete(event);
     return result;
 }
+
+int protocol_emit_analyze_result(const char *request_id, long long files,
+                                 long long total_bytes, long long total_lines,
+                                 long long total_words, long long binary_files,
+                                 long long unreadable_files) {
+    cJSON *event = base_event(request_id, "analyze_result");
+    if (event == NULL) {
+        return 0;
+    }
+    cJSON_AddNumberToObject(event, "files", (double)files);
+    cJSON_AddNumberToObject(event, "total_bytes", (double)total_bytes);
+    cJSON_AddNumberToObject(event, "total_lines", (double)total_lines);
+    cJSON_AddNumberToObject(event, "total_words", (double)total_words);
+    cJSON_AddNumberToObject(event, "binary_files", (double)binary_files);
+    cJSON_AddNumberToObject(event, "unreadable_files", (double)unreadable_files);
+    int result = emit_object(event);
+    cJSON_Delete(event);
+    return result;
+}
+
+int protocol_emit_duplicate_group(const char *request_id, long long size,
+                                  char *const *paths, size_t count) {
+    cJSON *event = base_event(request_id, "duplicate_group");
+    if (event == NULL) {
+        return 0;
+    }
+    cJSON_AddNumberToObject(event, "size", (double)size);
+    cJSON *list = cJSON_AddArrayToObject(event, "paths");
+    for (size_t i = 0; list != NULL && i < count; i++) {
+        cJSON_AddItemToArray(list, cJSON_CreateString(paths[i]));
+    }
+    int result = list != NULL && emit_object(event);
+    cJSON_Delete(event);
+    return result;
+}

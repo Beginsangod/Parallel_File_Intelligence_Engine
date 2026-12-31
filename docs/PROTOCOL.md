@@ -10,6 +10,12 @@ Chaque message JSON tient sur une seule ligne terminee par `\n`.
 
 Commandes reconnues : `search`, `scan`, `analyze`, `duplicate`, `cancel`.
 
+- `search` : `directory`, `keyword`, `case_sensitive`, `processes`, `threads_per_process`. Avec `processes` > 1, le travail est reparti entre plusieurs processus ouvriers (voir `docs/ARCHITECTURE.md`).
+- `scan` : `directory`. Repond `scan_result`.
+- `analyze` : `directory`, `threads_per_process`. Repond `analyze_result`.
+- `duplicate` : `directory`. Repond un `duplicate_group` par groupe.
+- `cancel` : `request_id` du travail a arreter (voir plus bas).
+
 ## Evenements
 
 ### started
@@ -42,6 +48,30 @@ Le travail a ete arrete par la commande `cancel` (voir plus bas). `processed_fil
 
 ```json
 {"request_id":"req-001","event":"cancelled","processed_files":12,"total_files":100}
+```
+
+### scan_result (commande `scan`)
+
+Statistiques du dossier, envoyees juste avant `completed`.
+
+```json
+{"request_id":"req-002","event":"scan_result","directory":"/logs","directories":2,"files":40,"total_bytes":123456,"duration_ms":3.2}
+```
+
+### analyze_result (commande `analyze`)
+
+Totaux sur tous les fichiers lus, envoyes juste avant `completed` (pas envoye en cas d'annulation). `unreadable_files` = fichiers qui n'ont pas pu etre ouverts.
+
+```json
+{"request_id":"req-003","event":"analyze_result","files":40,"total_bytes":123456,"total_lines":2100,"total_words":15000,"binary_files":1,"unreadable_files":0}
+```
+
+### duplicate_group (commande `duplicate`)
+
+Un evenement par groupe de fichiers identiques (meme taille et meme contenu), avant `completed`. Dans `completed`, `total_matches` = nombre de fichiers en trop (un groupe de 3 copies compte pour 2).
+
+```json
+{"request_id":"req-004","event":"duplicate_group","size":4,"paths":["/logs/a1.txt","/logs/a2.txt"]}
 ```
 
 ### error

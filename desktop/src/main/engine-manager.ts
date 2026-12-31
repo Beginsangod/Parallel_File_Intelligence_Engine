@@ -10,6 +10,19 @@ export type EngineEvent =
   | { request_id: string; event: "error"; message: string }
   // Envoye par le moteur quand un travail a ete arrete par la commande "cancel".
   | { request_id: string; event: "cancelled"; processed_files: number; total_files: number }
+  // Commande "analyze" : totaux sur tous les fichiers lus (avant "completed").
+  | {
+      request_id: string;
+      event: "analyze_result";
+      files: number;
+      total_bytes: number;
+      total_lines: number;
+      total_words: number;
+      binary_files: number;
+      unreadable_files: number;
+    }
+  // Commande "duplicate" : un groupe de fichiers identiques (un evenement par groupe).
+  | { request_id: string; event: "duplicate_group"; size: number; paths: string[] }
   // Envoye par le moteur C (handle_scan dans main.c) avec les statistiques du dossier.
   | {
       request_id: string;
@@ -21,8 +34,17 @@ export type EngineEvent =
       duration_ms: number; // duree du scan, en millisecondes
     };
 
+// Au-dela de ce nombre, les evenements "match" d'une recherche ne sont plus
+// transmis a l'interface. Une recherche peut trouver des millions de lignes :
+// les envoyer toutes figerait la fenetre, et personne ne les lit a l'ecran.
+// Le total exact reste connu : il arrive dans "completed" (total_matches).
+export const MAX_FORWARDED_MATCHES = 1000;
+
 export class EngineManager {
   private process: ChildProcessWithoutNullStreams | null = null;
+  // Nombre de "match" deja transmis pour le travail en cours. Le moteur
+  // traite un travail a la fois : on remet a zero a chaque "started".
+  private forwardedMatches = 0;
 
   constructor(
     private readonly onEvent: (event: EngineEvent) => void,
@@ -64,9 +86,15 @@ export class EngineManager {
       while (newline >= 0) {
         const line = partial.slice(0, newline).trim();
         partial = partial.slice(newline + 1);
-        if (line) {
+        // Test rapide sans JSON.parse : dans le texte JSON, la cle "event" n'a
+        // pas de \ devant ses guillemets, contrairement a un contenu echappe.
+        const isMatch = line.includes('"event":"match"');
+        if (line && !(isMatch && this.forwardedMatches >= MAX_FORWARDED_MATCHES)) {
           try {
-            this.onEvent(JSON.parse(line) as EngineEvent);
+            const event = JSON.parse(line) as EngineEvent;
+            if (event.event === "started") this.forwardedMatches = 0;
+            if (isMatch) this.forwardedMatches++;
+            this.onEvent(event);
           } catch {
             this.onError(new Error("Ligne JSONL invalide recue du moteur."));
           }

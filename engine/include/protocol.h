@@ -1,6 +1,8 @@
 #ifndef PROTOCOL_H
 #define PROTOCOL_H
 
+#include <stddef.h> /* size_t */
+
 typedef struct {
     char *request_id;
     char *command;
@@ -38,5 +40,17 @@ int protocol_emit_error(const char *request_id, const char *message);
 /* Le travail a ete arrete par la commande "cancel".
  * processed = fichiers deja traites, total = fichiers prevus. */
 int protocol_emit_cancelled(const char *request_id, int processed, int total);
+
+/* Resultat de la commande "analyze" (totaux sur tous les fichiers lus).
+ * unreadable = fichiers qui n'ont pas pu etre ouverts. */
+int protocol_emit_analyze_result(const char *request_id, long long files,
+                                 long long total_bytes, long long total_lines,
+                                 long long total_words, long long binary_files,
+                                 long long unreadable_files);
+
+/* Un groupe de fichiers identiques (commande "duplicate") : leur taille
+ * commune et leurs chemins. Un evenement par groupe. */
+int protocol_emit_duplicate_group(const char *request_id, long long size,
+                                  char *const *paths, size_t count);
 
 #endif

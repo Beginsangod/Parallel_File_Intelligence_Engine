@@ -4,11 +4,11 @@ Application de bureau multiplateforme pour explorer des repertoires, rechercher 
 
 ## Etat actuel
 
-Le depot contient un squelette compilable :
+Le depot contient une application fonctionnelle :
 
 - le moteur C lit les commandes JSONL sur `stdin` et publie les evenements JSONL sur `stdout`;
 - Electron/Main/Preload demarre le moteur et fournit une API IPC limitee;
-- React affiche les pages Dashboard, Explorer, Search, Monitor et Reports;
+- React affiche les pages Dashboard, Explorer (parcours, analyse, doublons), Search, Monitor et Reports (historique et export JSON/CSV/TXT), toutes branchees au moteur;
 - `search` est parallele : `processes` processus ouvriers (repartition par taille) x `threads_per_process` threads, resultat consolide par l'aggregator (voir `docs/ARCHITECTURE.md`).
 
 ## Prerequis
@@ -75,10 +75,11 @@ ctest --test-dir build-mingw --output-on-failure
 
 ## Limites actuelles
 
-- `search`, `scan`, `analyze` et `duplicate` sont des stubs documentes;
 - `cancel` arrete `search` entre deux fichiers (un fichier commence est lu jusqu'au bout) ; pour `scan`, l'arret n'a lieu qu'a la fin du parcours (voir `docs/PROTOCOL.md`);
 - seul `search` utilise plusieurs processus ; `analyze` utilise des threads seulement, `duplicate` et `scan` un seul thread;
-- les donnees du Dashboard sont des placeholders explicitement marques comme fictives;
+- l'interface affiche au plus 1000 correspondances par recherche (le total exact reste affiche) et 500 groupes de doublons;
+- le moteur envoie quand meme chaque correspondance : avec des centaines de milliers de resultats, plusieurs threads peuvent etre plus lents qu'un seul (l'aggregator ecrit chaque ligne sous verrou);
+- l'historique des travaux est perdu a la fermeture de l'application;
 - Electron lance uniquement le moteur configure par CMake.
 
 ## Dependances
