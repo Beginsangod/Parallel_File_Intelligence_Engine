@@ -15,6 +15,9 @@ struct Aggregator {
 
 Aggregator *aggregator_create(const char *request_id, int total_files) {
     Aggregator* agg = calloc(1 , sizeof *agg);
+    if (agg == NULL) { /* CORRECTION : calloc peut echouer, agg->request_id planterait */
+        return NULL;
+    }
     size_t n = strlen(request_id) + 1;
     agg->request_id = malloc(n);
     if (agg->request_id == NULL) {

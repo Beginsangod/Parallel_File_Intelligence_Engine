@@ -1,7 +1,7 @@
 #include "protocol.h"
 #include "search.h"
 #include "scanner.h"
-#include "Analyzer.h"
+#include "analyzer.h" /* CORRECTION : "Analyzer.h" ne compile pas sous Linux (le fichier est en minuscules) */
 #include "duplicate.h"
 #include "cancel.h"
 #include "aggregator.h"
@@ -67,26 +67,33 @@ static int search_task(size_t index, void *user) {
     int n = search_file(job->files->items[index].path, job->keyword, job->case_sensitive, aggregator_on_match, job->agg);
     aggregator_file_done(job->agg, n >= 0);
     if (n < 0) {
-        fprintf(stderr, "Fichier %s illisible", job->files->items[index].path);
+        /* CORRECTION : "\n" ajoute, sinon les messages se collent dans la console. */
+        fprintf(stderr, "Fichier %s illisible\n", job->files->items[index].path);
+        return 1;
     }
-    if (n >= 0) return 0;
-
-    return 1; 
+    return 0;
 }
 
 static int analyze_task(size_t index, void *user) {
     AnalyzeJob *job = (AnalyzeJob *)user;
     int status = analyzer_analyse_file(job->files->items[index].path, &job->results[index]);
     aggregator_file_done(job->agg, status == 0);
-    if (status == 0){
-        fprintf(stderr, "Fichier illisible");
-        return 0;
+    /* CORRECTION : analyzer_analyse_file rend 0 quand tout va bien et -1 en cas
+     * d'echec. Avant, "Fichier illisible" s'affichait pour les fichiers LUS. */
+    if (status != 0) {
+        fprintf(stderr, "Fichier %s illisible\n", job->files->items[index].path);
+        return 1;
     }
-    return 1;
+    return 0;
 }
 
-/* Vérifie le dossier et le scanne. Retourne 1 si ok, 0 si une erreur a été émise. */
+/* Vérifie le dossier et le scanne. Retourne 1 si ok, 0 si une erreur a été émise.
+ * ATTENTION a l'appel : 1 = succes, donc on s'arrete sur  if (!load_files(...))
+ * CORRECTION : la liste est initialisee ici, pour qu'aucun appelant ne puisse
+ * l'oublier (handle_analyse et handle_duplicate l'oubliaient : plantage). */
 static int load_files(const ProtocolRequest *request, FileList *files) {
+    file_list_init(files);
+
     if (request->directory == NULL || request->directory[0] == '\0')
     {
         protocol_emit_error(request->request_id , "not Directory path");
@@ -109,15 +116,18 @@ static void handle_search(const ProtocolRequest *request, const CancelFlag *canc
     }
     
     FileList files;
-    file_list_init(&files);
-    if(load_files(request, &files)){
+    /* CORRECTION : "!" ajoute. Avant, on quittait quand le dossier etait BON
+     * (plus aucun evenement apres "started"), et on continuait quand il etait
+     * mauvais (error puis completed). */
+    if (!load_files(request, &files)) {
         return;
-    } 
+    }
 
     Aggregator *agg =  aggregator_create(request->request_id, (int)files.count);
     if (agg == NULL)
     {
         protocol_emit_error(request->request_id, "Echec initialisation de l'aggregator");
+        file_list_free(&files); /* CORRECTION : la liste n'etait pas liberee ici */
         return;
     }
     
@@ -148,10 +158,9 @@ static void handle_scan(const ProtocolRequest *request, const CancelFlag *cancel
     /* 2. Lancer le chronometre, puis le scanner. */
     double started_at = pf_now_ms();
     FileList files;
-    file_list_init(&files);
-    if(load_files(request, &files)){
+    if (!load_files(request, &files)) { /* CORRECTION : "!" ajoute (voir handle_search) */
         return;
-    } 
+    }
 
     /* Annulation : scanner_collect ne peut pas etre interrompu en route,
      * donc on ne verifie qu'apres. Si "cancel" est arrive pendant le
@@ -172,27 +181,53 @@ static void handle_scan(const ProtocolRequest *request, const CancelFlag *cancel
     file_list_free(&files);
 }
 
+/* Libere le tableau de resultats d'analyse : chaque case, puis le tableau.
+ * CORRECTION : avant, analyzer_file_info_free(job.results) ne liberait que
+ * la case 0 et jamais le tableau lui-meme (fuite memoire). */
+static void free_analysis_results(FileAnalysis *results, size_t count) {
+    if (results == NULL) return;
+    for (size_t i = 0; i < count; i++) {
+        analyzer_file_info_free(&results[i]); /* sans danger sur une case jamais remplie (calloc) */
+    }
+    free(results);
+}
+
 static void handle_analyse(const ProtocolRequest *request, const CancelFlag *cancel) {
     FileList files;
-    load_files(request, &files);
-    
+    /* CORRECTION : le resultat de load_files etait ignore. */
+    if (!load_files(request, &files)) {
+        return;
+    }
+
+    /* CORRECTION : calloc (cases a zero, donc liberables meme si une tache ne
+     * les remplit pas, par exemple apres un cancel) et resultat verifie.
+     * "count ? count : 1" : malloc(0) peut rendre NULL sur un dossier vide. */
+    FileAnalysis *results = calloc(files.count ? files.count : 1, sizeof(FileAnalysis));
+    if (results == NULL) {
+        protocol_emit_error(request->request_id, "out of memory");
+        file_list_free(&files);
+        return;
+    }
+
     Aggregator *agg = aggregator_create(request->request_id, (int)files.count);
     if (agg == NULL)
     {
         protocol_emit_error(request->request_id, "Echec initialisation de l'aggregator");
+        free_analysis_results(results, files.count);
+        file_list_free(&files);
         return;
     }
 
     AnalyzeJob job;
     job.agg = agg;
     job.files = &files;
-    job.results = malloc(files.count * sizeof(FileAnalysis));
+    job.results = results;
 
     if(thread_manager_run(files.count, request->threads_per_process, analyze_task, &job, cancel) == -1){
         protocol_emit_error(request->request_id, "Le thread Manager a rencontré un problème");
         aggregator_destroy(agg);
+        free_analysis_results(results, files.count);
         file_list_free(&files);
-        analyzer_file_info_free(job.results);
         return;
     }
 
@@ -201,20 +236,27 @@ static void handle_analyse(const ProtocolRequest *request, const CancelFlag *can
     } else {
         aggregator_finish(agg);
     }
+    /* NOTE : les resultats (lignes, mots, taille par fichier) sont calcules mais
+     * pas encore envoyes a l'interface : il faudra un evenement dedie dans
+     * docs/PROTOCOL.md (par exemple "analyze_result"). */
     aggregator_destroy(agg);
+    free_analysis_results(results, files.count);
     file_list_free(&files);
-    analyzer_file_info_free(job.results);
 }
 
 static void handle_duplicate(const ProtocolRequest *request, const CancelFlag *cancel) {
     FileList files;
-    if(load_files(request, &files)){
+    /* CORRECTION : "!" ajoute, et la liste est maintenant initialisee dans
+     * load_files (avant : liste non initialisee = plantage du moteur). */
+    if (!load_files(request, &files)) {
         return;
-    } 
+    }
     protocol_emit_progress(request->request_id, 0, (int)files.count);
 
     if(cancel_flag_is_set(cancel)) {
-        protocol_emit_cancelled(request->request_id, request->processes, (int)files.count);
+        /* CORRECTION : 0 fichier traite (et non request->processes, qui est le
+         * nombre de processus demandes par l'interface). */
+        protocol_emit_cancelled(request->request_id, 0, (int)files.count);
         file_list_free(&files);
         return;
     } 
@@ -228,15 +270,18 @@ static void handle_duplicate(const ProtocolRequest *request, const CancelFlag *c
         return ;
     }
 
+    /* Nombre de fichiers "en trop" : un groupe de 3 copies = 2 doublons. */
     int extra = 0;
 
     for (size_t i = 0; i < report.count; i++)
     {
-        extra += report.groups[i].count - 1;
+        extra += (int)report.groups[i].count - 1;
     }
     
-    protocol_emit_progress(request->request_id, request->processes, (int)files.count);
-    protocol_emit_completed(request->request_id, extra, request->processes);
+    /* CORRECTION : tous les fichiers ont ete compares, donc processed_files =
+     * files.count (et non request->processes). */
+    protocol_emit_progress(request->request_id, (int)files.count, (int)files.count);
+    protocol_emit_completed(request->request_id, extra, (int)files.count);
 
     duplicate_report_free(&report);
     file_list_free(&files);
@@ -252,7 +297,7 @@ static void run_job(void *argument) {
         handle_scan(request, cancel);
     } else if (strcmp(request->command, "search") == 0) {
         handle_search(request, cancel);
-    } else if (strcmp(request->command, "analyZe") == 0) {
+    } else if (strcmp(request->command, "analyze") == 0 /* CORRECTION : etait "analyZe", jamais reconnu */) {
         handle_analyse(request, cancel);
     } else if (strcmp(request->command, "duplicate") == 0) {
         handle_duplicate(request, cancel);

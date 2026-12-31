@@ -40,9 +40,16 @@ else()
   target_compile_options(engine_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-if(UNIX AND NOT APPLE)
-    target_compile_options(engine_core PRIVATE -fsanitize=thread -g)
-    target_link_options(engine_core PRIVATE -fsanitize=thread)
+# ThreadSanitizer : detecte les acces concurrents mal proteges entre threads.
+# CORRECTION : il etait active en permanence sous Linux. Il ralentit beaucoup
+# le moteur, et les tests (lies a engine_core sans l'option de lien) ne
+# compilaient plus. Il est maintenant optionnel, a activer pour deboguer :
+#   cmake -S . -B build-tsan -DPFIE_TSAN=ON
+option(PFIE_TSAN "Compiler avec ThreadSanitizer (Linux, debogage)" OFF)
+if(PFIE_TSAN AND UNIX AND NOT APPLE)
+    # PUBLIC : les tests et file_engine, lies a engine_core, recoivent aussi l'option.
+    target_compile_options(engine_core PUBLIC -fsanitize=thread -g)
+    target_link_options(engine_core PUBLIC -fsanitize=thread)
 endif()
 
 add_executable(file_engine src/main.c)
@@ -53,11 +60,6 @@ if(MSVC)
   target_compile_options(file_engine PRIVATE /W4)
 else()
   target_compile_options(file_engine PRIVATE -Wall -Wextra -Wpedantic)
-endif()
-
-if(UNIX AND NOT APPLE)
-    target_compile_options(file_engine PRIVATE -fsanitize=thread -g)
-    target_link_options(file_engine PRIVATE -fsanitize=thread)
 endif()
 
 add_executable(test_protocol tests/test_protocol.c)
