@@ -116,3 +116,9 @@ file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/test-tmp/aggregator")
 target_compile_definitions(test_aggregator PRIVATE TEST_TMP_DIR="${CMAKE_BINARY_DIR}/test-tmp/aggregator")
 add_test(NAME aggregator COMMAND test_aggregator)
 
+# Test du process manager : vrais processus ouvriers (relances avec --worker
+# sous Windows, crees par fork sous Linux). Memes resultats qu'avec les threads seuls.
+add_executable(test_process_manager tests/test_process_manager.c)
+target_link_libraries(test_process_manager PRIVATE engine_core)
+target_compile_definitions(test_process_manager PRIVATE FIXTURES_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures")
+add_test(NAME process_manager COMMAND test_process_manager)

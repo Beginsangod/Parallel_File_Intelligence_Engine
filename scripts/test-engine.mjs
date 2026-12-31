@@ -348,3 +348,78 @@ test("analyze et duplicate sans dossier ou dossier inconnu : error, pas de compl
     }
   }
 });
+
+// ---------- Plusieurs processus (process_manager + scheduler_run_search) ----------
+
+// Des fichiers de contenus et de tailles varies, pour que la repartition par
+// taille entre processus ait du sens.
+function makeVariedDirectory(fileCount) {
+  const files = {};
+  for (let i = 0; i < fileCount; i++) {
+    const lines = [];
+    for (let l = 0; l < (i * 7) % 60 + 1; l++) {
+      lines.push(l % 3 === 0 ? `ERROR disque plein ${i}-${l}` : `info ${i}-${l}`);
+    }
+    files[`f${i}.log`] = lines.join("\n") + "\n";
+  }
+  return makeTempDir(files);
+}
+
+// Les correspondances, triees, pour comparer deux recherches.
+const matchList = (events) =>
+  only(events, "match")
+    .map((event) => `${event.file}:${event.line}:${event.content}`)
+    .sort();
+
+test("search avec 1, 2 et 4 processus : exactement les memes correspondances", async () => {
+  const dir = makeVariedDirectory(120);
+  try {
+    const reference = await runEngine([
+      command("p0", "search", dir, { keyword: "error", processes: 1, threads_per_process: 1 })
+    ]);
+    const expected = matchList(reference);
+    assert.ok(expected.length > 0);
+    for (const [processes, threads] of [[2, 1], [2, 3], [4, 2]]) {
+      const events = await runEngine([
+        command("p1", "search", dir, { keyword: "error", processes, threads_per_process: threads })
+      ]);
+      assert.deepEqual(matchList(events), expected, `${processes} processus x ${threads} threads`);
+      const done = events.at(-1);
+      assert.equal(done.event, "completed");
+      assert.equal(done.total_matches, expected.length);
+      assert.equal(done.processed_files, 120);
+      // progress : 0, 1, 2 ... 120, sans saut ni retour en arriere
+      const values = only(events, "progress").map((event) => event.processed_files);
+      assert.deepEqual(values, [...Array(121).keys()]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("plus de processus que de fichiers : resultat normal", async () => {
+  const events = await runEngine([search("p2", "ERROR", { processes: 8, threads_per_process: 2 })]);
+  assert.equal(events.at(-1).event, "completed");
+  assert.equal(only(events, "match").length, 1);
+  assert.equal(events.at(-1).processed_files, 2);
+});
+
+test("cancel avec plusieurs processus : cancelled, jamais completed", async () => {
+  const directory = makeBigDirectory(2000);
+  try {
+    const events = await runEngine([
+      { request_id: "p3", command: "search", directory, keyword: "needle", processes: 2, threads_per_process: 2 },
+      { request_id: "p3", command: "cancel" },
+      search("p4", "ERROR", { processes: 2 }) // le moteur repart normalement ensuite
+    ]);
+    const mine = events.filter((event) => event.request_id === "p3");
+    assert.equal(mine.at(-1).event, "cancelled");
+    assert.equal(only(mine, "completed").length, 0);
+    assert.ok(mine.at(-1).processed_files < 2000, "arrete avant la fin");
+    const next = events.filter((event) => event.request_id === "p4");
+    assert.equal(next.at(-1).event, "completed");
+    assert.equal(only(next, "match").length, 1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

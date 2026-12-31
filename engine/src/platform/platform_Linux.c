@@ -157,6 +157,26 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
         }
         close(to_child[1]);   /* l'enfant n'ecrit pas dans son tuyau d'entree */
         close(from_child[0]); /* ni ne lit son tuyau de sortie */
+
+        /* Relancer notre propre programme avec --worker, comme sous Windows.
+         * Pourquoi ne pas appeler worker() directement ? fork ne copie que le
+         * thread qui l'appelle. Si le chef avait d'autres threads (c'est le
+         * cas du moteur : lecture de stdin, travail en cours...), la norme
+         * POSIX interdit a l'enfant de creer des threads ou d'utiliser malloc
+         * avant un exec : un verrou tenu par un autre thread au moment du fork
+         * resterait ferme pour toujours. Apres exec, l'ouvrier repart d'un
+         * programme neuf, avec un seul thread, et peut tout faire.
+         * Les tuyaux deviennent son stdin (0) et son stdout (1). */
+        if (dup2(to_child[0], 0) >= 0 && dup2(from_child[1], 1) >= 0) {
+            close(to_child[0]);
+            close(from_child[1]);
+            execl("/proc/self/exe", "file_engine", "--worker", (char *)NULL);
+            /* exec a echoue (pas de /proc ?) : on reprend l'ancienne methode
+             * ci-dessous, avec les tuyaux deja places en 0 et 1. */
+            to_child[0] = 0;
+            from_child[1] = 1;
+        }
+
         FILE *input = fdopen(to_child[0], "r");
         FILE *output = fdopen(from_child[1], "w");
         int code = (input != NULL && output != NULL) ? worker(input, output) : 1;

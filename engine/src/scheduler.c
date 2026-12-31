@@ -1,5 +1,10 @@
 #include "scheduler.h"
 
+#include "process_manager.h"
+#include "search.h"
+#include "thread_manager.h"
+
+#include <stdio.h>
 #include <stdlib.h>
 
 /* On ne trie pas la liste elle-meme (elle est en lecture seule) : on trie
@@ -62,4 +67,80 @@ int *scheduler_assign_by_size(const FileList *files, int workers) {
     free(order);
     free(load);
     return assignment;
+}
+
+/* ---------- scheduler_run_search ---------- */
+
+/* Au-dela, lancer plus de processus n'apporte rien et fatigue la machine. */
+#define SCHEDULER_MAX_PROCESSES 32
+
+/* Recherche avec des threads seulement, dans ce processus. */
+typedef struct {
+    const FileList *files;
+    const char *keyword;
+    int case_sensitive;
+    Aggregator *aggregator;
+} LocalSearch;
+
+/* Tache du thread_manager : chercher dans le fichier numero index. */
+static int local_search_task(size_t index, void *user) {
+    LocalSearch *search = (LocalSearch *)user;
+    const char *path = search->files->items[index].path;
+    int n = search_file(path, search->keyword, search->case_sensitive,
+                        aggregator_on_match, search->aggregator);
+    aggregator_file_done(search->aggregator, n >= 0);
+    if (n < 0) {
+        fprintf(stderr, "Fichier %s illisible\n", path);
+        return 1;
+    }
+    return 0;
+}
+
+static int run_with_threads(const ProtocolRequest *request, const FileList *files,
+                            Aggregator *aggregator, const CancelFlag *cancel) {
+    LocalSearch search = { files, request->keyword, request->case_sensitive, aggregator };
+    int threads = request->threads_per_process < 1 ? 1 : request->threads_per_process;
+    return thread_manager_run(files->count, threads, local_search_task, &search, cancel) < 0 ? -1 : 0;
+}
+
+int scheduler_run_search(const ProtocolRequest *request, const FileList *files,
+                         Aggregator *aggregator, const CancelFlag *cancel) {
+    if (request == NULL || files == NULL || aggregator == NULL ||
+        request->keyword == NULL || request->keyword[0] == '\0') {
+        return -1;
+    }
+    if (files->count == 0) {
+        return 0; /* rien a chercher */
+    }
+
+    /* Combien de processus ? Jamais plus que de fichiers (un ouvrier sans
+     * fichier ne sert a rien), ni plus que SCHEDULER_MAX_PROCESSES. */
+    int processes = request->processes;
+    if (processes > SCHEDULER_MAX_PROCESSES) {
+        processes = SCHEDULER_MAX_PROCESSES;
+    }
+    if ((size_t)processes > files->count) {
+        processes = (int)files->count;
+    }
+
+    /* Decision du plan : pas d'ouvrier si processes <= 1. */
+    if (processes > 1) {
+        int *assignment = scheduler_assign_by_size(files, processes);
+        if (assignment != NULL) {
+            int result = process_manager_run_search(files, assignment, processes,
+                                                    request->keyword, request->case_sensitive,
+                                                    request->threads_per_process, aggregator, cancel);
+            free(assignment);
+            if (result > 0) {
+                return 0;  /* les ouvriers ont tout fait */
+            }
+            if (result < 0) {
+                return -1; /* un ouvrier s'est arrete en route */
+            }
+            /* result == 0 : aucun ouvrier n'a pu demarrer, rien n'a ete fait. */
+        }
+        fprintf(stderr, "processus ouvriers indisponibles : recherche avec des threads seulement\n");
+    }
+
+    return run_with_threads(request, files, aggregator, cancel);
 }

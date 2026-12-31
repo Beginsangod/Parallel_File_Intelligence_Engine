@@ -6,6 +6,8 @@
 #include "cancel.h"
 #include "aggregator.h"
 #include "thread_manager.h"
+#include "scheduler.h"
+#include "process_manager.h"
 
 #include "platform.h"
 
@@ -50,30 +52,11 @@ static int load_files(const ProtocolRequest *request, FileList *files);
 
 typedef struct {
     const FileList *files;
-    const char *keyword;
-    int case_sensitive;
-    Aggregator *agg;
-} SearchJob;
-
-typedef struct {
-    const FileList *files;
     FileAnalysis *results;     /* results[index] : une case par fichier, une seule écriture chacune */
     Aggregator *agg;
 } AnalyzeJob;
 
-/* Tâche pour toute les fonctionnalités. */
-static int search_task(size_t index, void *user) {
-    SearchJob *job = (SearchJob *)user;
-    int n = search_file(job->files->items[index].path, job->keyword, job->case_sensitive, aggregator_on_match, job->agg);
-    aggregator_file_done(job->agg, n >= 0);
-    if (n < 0) {
-        /* CORRECTION : "\n" ajoute, sinon les messages se collent dans la console. */
-        fprintf(stderr, "Fichier %s illisible\n", job->files->items[index].path);
-        return 1;
-    }
-    return 0;
-}
-
+/* Tâche du thread_manager pour analyze (celle de search est dans scheduler.c). */
 static int analyze_task(size_t index, void *user) {
     AnalyzeJob *job = (AnalyzeJob *)user;
     int status = analyzer_analyse_file(job->files->items[index].path, &job->results[index]);
@@ -131,14 +114,10 @@ static void handle_search(const ProtocolRequest *request, const CancelFlag *canc
         return;
     }
     
-    SearchJob job;
-    job.agg = agg;
-    job.case_sensitive = request->case_sensitive;
-    job.files = &files;
-    job.keyword = request->keyword;
-
-    if(thread_manager_run(files.count, request->threads_per_process, search_task, &job, cancel) == -1){
-        protocol_emit_error(request->request_id, "Le thread Manager a rencontré un problème");
+    /* Le scheduler decide : threads seuls (processes <= 1) ou plusieurs
+     * processus ouvriers, chacun avec ses threads (processes > 1). */
+    if (scheduler_run_search(request, &files, agg, cancel) != 0) {
+        protocol_emit_error(request->request_id, "la recherche parallele a echoue");
         aggregator_destroy(agg);
         file_list_free(&files);
         return;
@@ -383,8 +362,19 @@ static void handle_cancel(const ProtocolRequest *request) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     pf_init();
+
+    /* Mode ouvrier. Sous Windows, process_manager relance ce meme programme
+     * avec --worker (Windows n'a pas fork) : on fait alors le travail d'un
+     * ouvrier (commande sur stdin, resultats sur stdout) et on quitte.
+     * Sous Linux, l'ouvrier est cree par fork et n'arrive jamais ici. */
+    if (argc > 1 && strcmp(argv[1], "--worker") == 0) {
+        pf_set_binary_mode(stdin);  /* pas de conversion "\n" -> "\r\n" */
+        pf_set_binary_mode(stdout);
+        return process_manager_worker_main(stdin, stdout);
+    }
+
     protocol_init(); /* verrou sur stdout : deux threads y ecrivent */
     pf_mutex_init(&current_job.lock);
     cancel_flag_reset(&current_job.cancel);

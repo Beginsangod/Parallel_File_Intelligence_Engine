@@ -16,6 +16,14 @@ typedef struct {
  * JSON pourraient se melanger et l'interface ne pourrait plus les lire. */
 void protocol_init(void);
 
+/* Lit un texte JSON (comme cJSON_Parse), mais un seul thread a la fois.
+ * cJSON_Parse ecrit dans une variable globale de cJSON (son message
+ * d'erreur) : deux threads qui l'appellent en meme temps se marchent dessus
+ * (detecte par ThreadSanitizer). Toute lecture JSON du chef passe donc par
+ * ici. Le resultat se libere avec cJSON_Delete. */
+struct cJSON;
+struct cJSON *protocol_json_parse(const char *text);
+
 void protocol_request_init(ProtocolRequest *request);
 void protocol_request_free(ProtocolRequest *request);
 int protocol_parse_line(const char *line, ProtocolRequest *request);

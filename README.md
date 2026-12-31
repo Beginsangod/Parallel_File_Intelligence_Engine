@@ -9,7 +9,7 @@ Le depot contient un squelette compilable :
 - le moteur C lit les commandes JSONL sur `stdin` et publie les evenements JSONL sur `stdout`;
 - Electron/Main/Preload demarre le moteur et fournit une API IPC limitee;
 - React affiche les pages Dashboard, Explorer, Search, Monitor et Reports;
-- les fonctions de recherche, scanner avance, doublons et parallelisme sont en attente d'implementation.
+- `search` est parallele : `processes` processus ouvriers (repartition par taille) x `threads_per_process` threads, resultat consolide par l'aggregator (voir `docs/ARCHITECTURE.md`).
 
 ## Prerequis
 
@@ -77,7 +77,7 @@ ctest --test-dir build-mingw --output-on-failure
 
 - `search`, `scan`, `analyze` et `duplicate` sont des stubs documentes;
 - `cancel` arrete `search` entre deux fichiers (un fichier commence est lu jusqu'au bout) ; pour `scan`, l'arret n'a lieu qu'a la fin du parcours (voir `docs/PROTOCOL.md`);
-- l'ordonnanceur processus/threads n'est pas implemente;
+- seul `search` utilise plusieurs processus ; `analyze` utilise des threads seulement, `duplicate` et `scan` un seul thread;
 - les donnees du Dashboard sont des placeholders explicitement marques comme fictives;
 - Electron lance uniquement le moteur configure par CMake.
 

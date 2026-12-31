@@ -42,7 +42,7 @@ int protocol_parse_line(const char *line, ProtocolRequest *request) {
         return 0;
     }
 
-    cJSON *root = cJSON_Parse(line);
+    cJSON *root = protocol_json_parse(line);
     if (root == NULL || !cJSON_IsObject(root)) {
         cJSON_Delete(root);
         return 0;
@@ -90,11 +90,27 @@ int protocol_parse_line(const char *line, ProtocolRequest *request) {
 static PfMutex output_lock;
 static int output_lock_ready = 0;
 
+/* Verrou des lectures JSON (voir protocol_json_parse dans protocol.h).
+ * Prepare en meme temps que celui de stdout, par protocol_init. */
+static PfMutex parse_lock;
+
 void protocol_init(void) {
     if (!output_lock_ready) {
         pf_mutex_init(&output_lock);
+        pf_mutex_init(&parse_lock);
         output_lock_ready = 1;
     }
+}
+
+cJSON *protocol_json_parse(const char *text) {
+    if (output_lock_ready) {
+        pf_mutex_lock(&parse_lock);
+    }
+    cJSON *root = cJSON_Parse(text);
+    if (output_lock_ready) {
+        pf_mutex_unlock(&parse_lock);
+    }
+    return root;
 }
 
 static int emit_object(cJSON *object) {
