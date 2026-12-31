@@ -39,6 +39,7 @@ function runEngine(commands) {
   });
 }
 
+// Fabrique une commande "search" sur tests/fixtures (extra ajoute des champs).
 const search = (id, keyword, extra = {}) => ({
   request_id: id,
   command: "search",
@@ -46,6 +47,7 @@ const search = (id, keyword, extra = {}) => ({
   keyword,
   ...extra
 });
+// Garde seulement les evenements d'un type (ex. only(events, "match")).
 const only = (events, kind) => events.filter((event) => event.event === kind);
 
 test("une commande inconnue produit un evenement error", async () => {
@@ -250,10 +252,12 @@ test("cancel d'un travail inconnu ou deja termine : error", async () => {
   assert.ok(only(k4, "completed").length + only(k4, "cancelled").length === 1);
 });
 
+// Fabrique n'importe quelle commande (name = search, scan, analyze...).
 const command = (id, name, directory, extra = {}) => ({
   request_id: id, command: name, directory, ...extra
 });
 
+// Cree un dossier temporaire avec les fichiers donnes ({ nom: contenu }).
 function makeTempDir(files) {
   const dir = mkdtempSync(path.join(tmpdir(), "pfie-"));
   for (const [name, content] of Object.entries(files)) {

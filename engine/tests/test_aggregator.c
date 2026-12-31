@@ -14,6 +14,7 @@ static void capture_start(void) {
     fflush(stdout);
     assert(freopen(OUT_FILE, "w", stdout) != NULL);
 }
+/* Remet stdout vers "nulle part" (NUL ou /dev/null) apres la capture. */
 static void capture_stop(void) {
     fflush(stdout);
 #ifdef _WIN32
@@ -28,6 +29,7 @@ static void capture_stop(void) {
 static char lines[MAX_LINES][LINE_LEN];
 static int line_count;
 
+/* Relit le fichier capture : chaque ligne doit etre un objet JSON complet. */
 static void load_lines(void) {
     FILE *in = fopen(OUT_FILE, "r");
     assert(in != NULL);
@@ -41,6 +43,7 @@ static void load_lines(void) {
     fclose(in);
 }
 
+/* has : la ligne i contient-elle `text` ? number_after : le nombre ecrit juste apres `key`. */
 static int has(int i, const char *text) { return strstr(lines[i], text) != NULL; }
 static int number_after(int i, const char *key) {
     const char *p = strstr(lines[i], key);
@@ -91,6 +94,8 @@ static void test_empty(void) {
 #define FILES 200
 #define MATCHES_PER_FILE 2
 
+/* Fausse recherche, donnee au thread_manager : 2 correspondances par
+ * fichier, puis "fichier fini". Sert a tester l'aggregator avec beaucoup de threads. */
 static int fake_search(size_t index, void *user) {
     Aggregator *agg = user;
     for (int m = 0; m < MATCHES_PER_FILE; m++) {
@@ -100,6 +105,8 @@ static int fake_search(size_t index, void *user) {
     return 0;
 }
 
+/* Beaucoup de threads en meme temps : les totaux doivent etre exacts et
+ * progress ne doit jamais reculer. */
 static void test_concurrent(void) {
     capture_start();
     Aggregator *agg = aggregator_create("req-3", FILES);

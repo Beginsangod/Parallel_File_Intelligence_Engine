@@ -5,11 +5,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Constantes du hachage FNV-1a sur 64 bits : un calcul simple qui transforme
+ * le contenu d'un fichier en un nombre. Deux fichiers identiques donnent
+ * toujours le meme nombre. */
 #define FNV1A_64_OFFSET 14695981039346656037ULL
 #define FNV1A_64_PRIME  1099511628211ULL
 #define HASH_BUF_SIZE   65536
 
 
+/* Copie une chaine dans une nouvelle zone memoire (a liberer avec free). */
 static char *dup_str(const char *source){
     if(source == NULL) return NULL;
     size_t n = strlen(source) + 1;
@@ -18,6 +22,9 @@ static char *dup_str(const char *source){
     return p;
 }
 
+/* Calcule le hachage FNV-1a 64 bits du contenu du fichier : pour chaque
+ * octet, hash = (hash XOR octet) * PRIME. Rend 0 et ecrit *out_hash, ou -1
+ * si le fichier ne peut pas etre lu. */
 static int compute_file_hash64(const char *path, uint64_t *out_hash){
     FILE *fd = pf_open_for_reading(path);
     if( fd == NULL) return -1;
@@ -46,6 +53,7 @@ static int compute_file_hash64(const char *path, uint64_t *out_hash){
     return err;
 }
 
+/* Ajoute une copie du chemin a un groupe (le tableau double si plein). Rend 0 ou -1. */
 static int group_add_path(DuplicateGroup *group, const char *path){
     if( group->count == group->capacity){
         size_t next_cap = group->capacity == 0 ? 2 : group->capacity * 2;
@@ -61,6 +69,8 @@ static int group_add_path(DuplicateGroup *group, const char *path){
     return 0;
 }
 
+/* Cree un nouveau groupe dans le rapport avec ses deux premiers fichiers
+ * identiques. En cas d'echec, rien n'est garde. Rend 0 ou -1. */
 static int report_add_group(DuplicateReport *report, uint64_t file_size, uint64_t hash_value, const char *first_path, const char *second_path){
     if(report->count == report->capacity) {
         size_t next_cap = report->capacity == 0 ? 4 : report->capacity * 2;
@@ -113,6 +123,8 @@ void duplicate_report_free(DuplicateReport *report){
 
 }
 
+/* Etat d'un fichier pendant la recherche de doublons :
+ * hash calcule ou non (hashed), deja range dans un groupe ou non (grouped). */
 typedef struct {
     const FileEntry *file_entry;
     uint64_t hash;
@@ -135,6 +147,12 @@ int duplicate_find_groups(const FileList *files, DuplicateReport *out_report){
         entries[i].file_entry = &files->items[i];
     }
 
+    /* Pour chaque fichier i pas encore range :
+     * 1. s'il n'existe aucun autre fichier de meme taille, il ne peut pas avoir
+     *    de doublon : on passe (on evite de lire le fichier pour rien) ;
+     * 2. sinon on calcule son hash, puis celui de chaque fichier j de meme taille ;
+     * 3. meme taille + meme hash = doublon : le premier cree le groupe, les
+     *    suivants y sont ajoutes. */
     int status = 0;
     for(size_t i = 0; i < files->count; i++){
         if(entries[i].grouped) continue;

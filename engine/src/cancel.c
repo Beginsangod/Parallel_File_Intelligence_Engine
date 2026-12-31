@@ -12,6 +12,7 @@
 #include <intrin.h>
 #endif
 
+/* Ecriture atomique de 0 : drapeau baisse. */
 void cancel_flag_reset(CancelFlag *flag) {
     if (flag == NULL) {
         return;
@@ -23,6 +24,7 @@ void cancel_flag_reset(CancelFlag *flag) {
 #endif
 }
 
+/* Ecriture atomique de 1 : annulation demandee. */
 void cancel_flag_request(CancelFlag *flag) {
     if (flag == NULL) {
         return;
@@ -34,6 +36,7 @@ void cancel_flag_request(CancelFlag *flag) {
 #endif
 }
 
+/* Lecture atomique : rend 1 si l'annulation est demandee. */
 int cancel_flag_is_set(const CancelFlag *flag) {
     if (flag == NULL) {
         return 0;

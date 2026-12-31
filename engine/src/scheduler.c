@@ -26,6 +26,8 @@ static int bigger_first(const void *left, const void *right) {
     return 0;
 }
 
+/* Methode LPT (voir scheduler.h) : trier les fichiers du plus gros au plus
+ * petit, puis donner chacun au processus le moins charge en octets. */
 int *scheduler_assign_by_size(const FileList *files, int workers) {
     if (files == NULL || workers < 1) {
         return NULL;

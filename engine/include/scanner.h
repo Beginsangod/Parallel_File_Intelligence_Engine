@@ -19,6 +19,7 @@ typedef struct {
     size_t directory_count; /* nombre de sous-dossiers trouves (a tous les niveaux) */
 } FileList;
 
+/* file_list_init : met la liste a vide ; file_list_free : libere tout et remet a vide. */
 void file_list_init(FileList *list);
 void file_list_free(FileList *list);
 

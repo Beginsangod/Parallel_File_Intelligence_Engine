@@ -6,12 +6,15 @@ import { registerIpcHandlers } from "./ipc-handlers";
 let window: BrowserWindow | null = null;
 let engine: EngineManager | null = null;
 
+// Cree la fenetre de l'application et le gestionnaire du moteur.
 function createWindow(): void {
   window = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 960,
     minHeight: 640,
+        // Securite : la page n'a pas acces a Node.js ; elle ne voit que
+        // l'API limitee du preload (window.fileEngine).
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -20,6 +23,8 @@ function createWindow(): void {
     }
   });
 
+    // Chaque evenement du moteur est envoye a la fenetre sur le canal "engine:event".
+    // Une erreur (moteur introuvable, diagnostic) devient un evenement "error".
   engine = new EngineManager(
     (event) => window?.webContents.send("engine:event", event),
     (error) => {
@@ -38,6 +43,8 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
+    // En developpement : page servie par Vite (rechargement a chaud).
+    // Application installee : fichiers construits dans dist/.
   if (!app.isPackaged) {
     void window.loadURL("http://localhost:5173");
   } else {
@@ -49,6 +56,7 @@ function createWindow(): void {
   });
 }
 
+// Au demarrage d'Electron : ouvrir la fenetre.
 app.whenReady().then(() => {
   createWindow();
   app.on("activate", () => {
@@ -56,6 +64,7 @@ app.whenReady().then(() => {
   });
 });
 
+// Toutes les fenetres fermees : arreter le moteur puis quitter (sauf macOS).
 app.on("window-all-closed", () => {
   engine?.stop();
   if (process.platform !== "darwin") app.quit();

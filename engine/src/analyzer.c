@@ -8,6 +8,7 @@
 
 #define ANALYZER_BUFFER_SIZE 65536
 
+/* Copie une chaine dans une nouvelle zone memoire (a liberer avec free). */
 static char *dup_path(const char *source){
     if(source == NULL) return NULL;
     size_t n = strlen(source) + 1;
@@ -16,12 +17,15 @@ static char *dup_path(const char *source){
     return copy; 
 }
 
+/* Met un resume d'analyse a zero (aucun fichier, totaux nuls). */
 void analyzer_summary_init(AnalysisSummary *summary){
     if(summary == NULL) return ;
     memset(summary, 0, sizeof(*summary));
 }
 
 
+/* Libere le chemin d'une fiche d'analyse et la remet a zero.
+ * Sans danger sur une fiche deja vide (path == NULL). */
 void analyzer_file_info_free(FileAnalysis *file_info){
     if(file_info == NULL) return;
     free(file_info->path);
@@ -29,6 +33,7 @@ void analyzer_file_info_free(FileAnalysis *file_info){
 }
 
 
+/* Libere toutes les fiches d'un resume, puis le remet a zero. */
 void analyzer_summary_free(AnalysisSummary *summary){
     if(summary == NULL) return;
     for (size_t item_index = 0; item_index < summary->count; item_index++){
@@ -39,6 +44,13 @@ void analyzer_summary_free(AnalysisSummary *summary){
 }
 
 
+/* Analyse un fichier en le lisant par blocs de 64 Ko :
+ * - size_bytes : nombre d'octets lus ;
+ * - line_count : nombre de "\n", plus 1 si la derniere ligne n'en a pas ;
+ * - word_count : un mot commence a chaque caractere non blanc qui suit un blanc ;
+ * - is_binary  : 1 si un octet nul (0) apparait (fichier non texte).
+ * Rend 0 si tout va bien. En cas d'echec (-1), la fiche est remise a zero,
+ * donc out_info->path vaut NULL : c'est ainsi que main.c repere un fichier illisible. */
 int analyzer_analyse_file(const char *file_path, FileAnalysis *out_info){
     if(file_path == NULL || out_info == NULL) return -1;
 
@@ -59,6 +71,7 @@ int analyzer_analyse_file(const char *file_path, FileAnalysis *out_info){
         return -1;
     }
 
+    /* in_word = 1 si on est au milieu d'un mot ; last_byte sert a la derniere ligne. */
     int in_word = 0;
     uint8_t last_byte = 0;
     int has_any_byte = 0;
@@ -105,6 +118,9 @@ int analyzer_analyse_file(const char *file_path, FileAnalysis *out_info){
 }
 
 
+/* Analyse tous les fichiers d'une liste, l'un apres l'autre (sans threads),
+ * et additionne les totaux. Les fichiers illisibles sont sautes.
+ * (main.c utilise plutot analyzer_analyse_file avec le thread_manager.) */
 int analyzer_analyse_list(const FileList *files, AnalysisSummary *out_summary){
     if(files == NULL || out_summary == NULL) return -1;
     analyzer_summary_free(out_summary);

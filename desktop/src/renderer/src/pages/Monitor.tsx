@@ -1,6 +1,7 @@
 import { PageHeader } from "../components/PageHeader";
 import { useEngine } from "../engine/EngineContext";
 
+// Texte et couleurs de l'etiquette d'etat d'un travail.
 const statusLabel = {
   running: "En cours",
   completed: "Termine",
@@ -15,6 +16,8 @@ const statusStyle = {
   cancelled: "border-amber-200 bg-amber-50 text-amber-700"
 } as const;
 
+// Suivi du dernier travail lance : progression, configuration
+// (processus x threads) et journal des derniers evenements recus.
 export function Monitor() {
   const { currentJob } = useEngine();
 

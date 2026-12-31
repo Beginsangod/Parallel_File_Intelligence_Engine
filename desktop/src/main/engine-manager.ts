@@ -40,17 +40,25 @@ export type EngineEvent =
 // Le total exact reste connu : il arrive dans "completed" (total_matches).
 export const MAX_FORWARDED_MATCHES = 1000;
 
+// Le lien entre Electron et le moteur C (processus "main" d'Electron) :
+// - start() lance file_engine une seule fois et lit sa sortie ligne par ligne ;
+// - send() verifie une commande puis l'ecrit sur l'entree du moteur ;
+// - chaque ligne JSON recue est donnee a onEvent (puis envoyee a la fenetre).
 export class EngineManager {
   private process: ChildProcessWithoutNullStreams | null = null;
   // Nombre de "match" deja transmis pour le travail en cours. Le moteur
   // traite un travail a la fois : on remet a zero a chaque "started".
   private forwardedMatches = 0;
 
+    // onEvent : appele pour chaque evenement du moteur ; onError : pour les erreurs.
   constructor(
     private readonly onEvent: (event: EngineEvent) => void,
     private readonly onError: (error: Error) => void
   ) {}
 
+    // Trouve l'executable (build/ ou build-mingw/, selon le compilateur), le
+    // lance, puis decoupe sa sortie en lignes : une ligne = un evenement JSON.
+    // Ce qui arrive sur stderr (diagnostics du moteur) est signale comme erreur.
   start(): void {
     if (this.process) return;
 
@@ -109,6 +117,9 @@ export class EngineManager {
     });
   }
 
+    // Verifie la commande venue de la fenetre AVANT de la donner au moteur :
+    // la fenetre n'est pas de confiance (champs, types et commandes autorisees).
+    // Rend le request_id, ou leve une erreur (renvoyee a la fenetre par l'IPC).
   send(command: unknown): string {
     this.start();
     if (!this.process) {
@@ -155,6 +166,7 @@ export class EngineManager {
     return candidate.request_id;
   }
 
+    // Ferme l'entree du moteur : il finit le travail en cours puis s'arrete.
   stop(): void {
     this.process?.stdin.end();
   }

@@ -9,6 +9,8 @@ import { Reports } from "./pages/Reports";
 
 type Page = "Dashboard" | "Explorer" | "Search" | "Monitor" | "Reports";
 
+// Racine de l'interface : la barre de navigation et la page active.
+// EngineProvider partage les travaux du moteur entre toutes les pages.
 export default function App() {
   const [active, setActive] = useState<Page>("Dashboard");
 

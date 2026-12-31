@@ -3,6 +3,8 @@ import { PageHeader } from "../components/PageHeader";
 import { latestJobOf, MAX_DISPLAYED_MATCHES, useEngine } from "../engine/EngineContext";
 import { formatCount } from "../engine/summary";
 
+// Page de recherche : formulaire (dossier, mot, processus, threads, casse),
+// progression, puis tableau des correspondances.
 export function Search() {
   const { jobs, currentJob, start, cancel } = useEngine();
   // Cette page n'affiche que les recherches : un scan lance depuis Explorer
@@ -19,6 +21,7 @@ export function Search() {
   const running = currentJob?.status === "running";
   const searchRunning = searchJob?.status === "running";
 
+    // Verifie le formulaire puis lance la commande "search".
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!directory.trim()) {

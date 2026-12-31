@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Verifie la lecture des commandes JSON : une commande valide est bien lue,
+ * un JSON casse ou une commande sans request_id est refuse. */
 int main(void) {
     ProtocolRequest request;
     protocol_request_init(&request);

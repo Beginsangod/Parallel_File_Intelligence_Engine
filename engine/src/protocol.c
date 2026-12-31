@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Copie une chaine dans une nouvelle zone memoire (NULL reste NULL). */
 static char *duplicate_string(const char *value) {
     if (value == NULL) {
         return NULL;
@@ -19,6 +20,7 @@ static char *duplicate_string(const char *value) {
     return copy;
 }
 
+/* Met tous les champs a zero (chaines a NULL). */
 void protocol_request_init(ProtocolRequest *request) {
     if (request == NULL) {
         return;
@@ -26,6 +28,7 @@ void protocol_request_init(ProtocolRequest *request) {
     memset(request, 0, sizeof(*request));
 }
 
+/* Libere les chaines copiees par protocol_parse_line, puis remet a zero. */
 void protocol_request_free(ProtocolRequest *request) {
     if (request == NULL) {
         return;
@@ -37,6 +40,10 @@ void protocol_request_free(ProtocolRequest *request) {
     protocol_request_init(request);
 }
 
+/* Lit une ligne JSON envoyee par l'interface et remplit `request`.
+ * request_id et command sont obligatoires (sinon on rend 0). Les autres
+ * champs sont facultatifs : directory et keyword restent NULL s'ils manquent,
+ * case_sensitive vaut 0, processes et threads_per_process valent 1. */
 int protocol_parse_line(const char *line, ProtocolRequest *request) {
     if (line == NULL || request == NULL) {
         return 0;
@@ -94,6 +101,7 @@ static int output_lock_ready = 0;
  * Prepare en meme temps que celui de stdout, par protocol_init. */
 static PfMutex parse_lock;
 
+/* Prepare les deux verrous (stdout et lecture JSON). A appeler une fois, au debut de main. */
 void protocol_init(void) {
     if (!output_lock_ready) {
         pf_mutex_init(&output_lock);
@@ -102,6 +110,7 @@ void protocol_init(void) {
     }
 }
 
+/* cJSON_Parse sous verrou : voir l'explication dans protocol.h. */
 cJSON *protocol_json_parse(const char *text) {
     if (output_lock_ready) {
         pf_mutex_lock(&parse_lock);
@@ -113,6 +122,8 @@ cJSON *protocol_json_parse(const char *text) {
     return root;
 }
 
+/* Ecrit un objet JSON sur une seule ligne de stdout, puis vide le tampon
+ * (fflush) pour qu'Electron le recoive tout de suite. Rend 1 si ok. */
 static int emit_object(cJSON *object) {
     char *json = cJSON_PrintUnformatted(object);
     if (json == NULL) {
@@ -134,6 +145,7 @@ static int emit_object(cJSON *object) {
     return result;
 }
 
+/* Cree l'objet commun a tous les evenements : {"request_id":...,"event":...}. */
 static cJSON *base_event(const char *request_id, const char *event) {
     cJSON *object = cJSON_CreateObject();
     if (object != NULL) {
@@ -143,6 +155,7 @@ static cJSON *base_event(const char *request_id, const char *event) {
     return object;
 }
 
+/* {"event":"started"} : la commande a ete acceptee et commence. */
 int protocol_emit_started(const char *request_id) {
     cJSON *event = base_event(request_id, "started");
     int result = event != NULL && emit_object(event);
@@ -150,6 +163,7 @@ int protocol_emit_started(const char *request_id) {
     return result;
 }
 
+/* {"event":"progress"} : processed fichiers traites sur total. */
 int protocol_emit_progress(const char *request_id, int processed, int total) {
     cJSON *event = base_event(request_id, "progress");
     if (event == NULL) {
@@ -162,6 +176,7 @@ int protocol_emit_progress(const char *request_id, int processed, int total) {
     return result;
 }
 
+/* {"event":"match"} : une ligne trouvee (fichier, numero de ligne, texte). */
 int protocol_emit_match(const char *request_id, const char *file, int line, const char *content) {
     cJSON *event = base_event(request_id, "match");
     if (event == NULL) {
@@ -175,6 +190,7 @@ int protocol_emit_match(const char *request_id, const char *file, int line, cons
     return result;
 }
 
+/* {"event":"completed"} : fin normale, avec les totaux. */
 int protocol_emit_completed(const char *request_id, int total_matches, int processed) {
     cJSON *event = base_event(request_id, "completed");
     if (event == NULL) {
@@ -204,6 +220,7 @@ int protocol_emit_scan_result(const char *request_id, const char *directory,
     return result;
 }
 
+/* {"event":"error"} : la commande a echoue, avec un message. */
 int protocol_emit_error(const char *request_id, const char *message) {
     cJSON *event = base_event(request_id, "error");
     if (event == NULL) {
@@ -215,6 +232,7 @@ int protocol_emit_error(const char *request_id, const char *message) {
     return result;
 }
 
+/* {"event":"cancelled"} : arrete par "cancel" apres processed fichiers. */
 int protocol_emit_cancelled(const char *request_id, int processed, int total) {
     cJSON *event = base_event(request_id, "cancelled");
     if (event == NULL) {

@@ -5,6 +5,10 @@
 #include <string.h>
 #include <stdlib.h>
 
+/* L'aggregator rassemble les resultats de TOUS les threads (et, via
+ * process_manager, de tous les processus) d'une recherche : c'est le
+ * "resultat consolide" du sujet. Un seul verrou protege les compteurs et
+ * l'ordre des evenements envoyes. */
 struct Aggregator {
     char *request_id;     /* copie : l'appelant peut libérer la sienne */
     int total_files;
@@ -13,6 +17,7 @@ struct Aggregator {
     PfMutex lock;         /* protège processed, matches ET l'ordre d'émission */
 };
 
+/* Cree l'aggregator (avec une copie du request_id) et envoie progress 0/total. */
 Aggregator *aggregator_create(const char *request_id, int total_files) {
     Aggregator* agg = calloc(1 , sizeof *agg);
     if (agg == NULL) { /* CORRECTION : calloc peut echouer, agg->request_id planterait */
@@ -31,6 +36,8 @@ Aggregator *aggregator_create(const char *request_id, int total_files) {
     return agg;
 }
 
+/* Callback de search_file : compte la correspondance et envoie "match".
+ * Appele par plusieurs threads en meme temps, d'ou le verrou. */
 void aggregator_on_match(const char *file, int line, const char *content, void *user) {
     Aggregator *agg = (Aggregator *)user; 
 
@@ -42,6 +49,8 @@ void aggregator_on_match(const char *file, int line, const char *content, void *
     pf_mutex_unlock(&agg->lock);
 }
 
+/* Un fichier de plus est fini (lu ou illisible) : envoie progress. Le
+ * compteur augmente sous verrou, donc progress ne recule jamais. */
 void aggregator_file_done(Aggregator *agg, int ok) {
     if (agg == NULL) return;
     pf_mutex_lock(&agg->lock);
@@ -51,6 +60,7 @@ void aggregator_file_done(Aggregator *agg, int ok) {
     pf_mutex_unlock(&agg->lock);
 }
 
+/* Fin normale : envoie completed avec les totaux et rend le nombre de matches. */
 int aggregator_finish(Aggregator *agg) {
     if (agg == NULL) return -1;
     pf_mutex_lock(&agg->lock);
@@ -60,6 +70,7 @@ int aggregator_finish(Aggregator *agg) {
     return n;
 }
 
+/* Libere l'aggregator (verrou, copie du request_id). */
 void aggregator_destroy(Aggregator *agg) {
     if (agg == NULL) return;
     pf_mutex_destroy(&agg->lock);
@@ -67,6 +78,7 @@ void aggregator_destroy(Aggregator *agg) {
     free(agg);
 }
 
+/* Fin par annulation : envoie cancelled (fichiers deja traites / total). */
 int aggregator_cancelled(Aggregator *agg){
     if (agg == NULL) return -1;
     pf_mutex_lock(&agg->lock);

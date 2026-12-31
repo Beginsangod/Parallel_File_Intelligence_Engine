@@ -10,6 +10,7 @@
 #include <string.h>
 #include <wchar.h>
 
+/* Preparation generale (rien a faire sous Windows, voir la version Linux). */
 void pf_init(void) {
     /* Rien a preparer sous Windows. */
 }
@@ -28,6 +29,7 @@ static wchar_t *utf8_to_wide(const char *text) {
     return wide;
 }
 
+/* Traduction inverse : UTF-16 de Windows -> UTF-8 du moteur. */
 static char *wide_to_utf8(const wchar_t *wide) {
     int count = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
     if (count <= 0) {
@@ -47,6 +49,8 @@ typedef struct {
     void *argument;
 } ThreadStart;
 
+/* Point de depart de chaque thread : deballe le paquet ThreadStart et
+ * appelle la vraie fonction (meme role que sous Linux). */
 static unsigned __stdcall thread_trampoline(void *raw) {
     ThreadStart start = *(ThreadStart *)raw;
     free(raw);
@@ -54,6 +58,7 @@ static unsigned __stdcall thread_trampoline(void *raw) {
     return 0;
 }
 
+/* Demarre un thread qui executera function(argument). Rend 1 si ok. */
 int pf_thread_start(PfThread *thread, PfThreadFunction function, void *argument) {
     ThreadStart *start = malloc(sizeof(*start));
     if (start == NULL) {
@@ -71,6 +76,7 @@ int pf_thread_start(PfThread *thread, PfThreadFunction function, void *argument)
     return 1;
 }
 
+/* Attend qu'un thread ait fini, puis libere son HANDLE. */
 void pf_thread_join(PfThread thread) {
     WaitForSingleObject(thread, INFINITE); /* attend la fin du thread */
     CloseHandle(thread);
@@ -145,6 +151,7 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
     return process->to_child != NULL && process->from_child != NULL;
 }
 
+/* Ferme les tuyaux du chef, attend la fin de l'ouvrier et rend son code de sortie. */
 int pf_process_wait(PfProcess *process) {
     DWORD code = (DWORD)-1;
     if (process->to_child != NULL) {
@@ -161,6 +168,7 @@ int pf_process_wait(PfProcess *process) {
     return (int)code;
 }
 
+/* Ferme le tuyau d'ordres : l'ouvrier verra la fin de son entree. */
 void pf_process_close_input(PfProcess *process) {
     if (process->to_child != NULL) {
         fclose(process->to_child);
@@ -181,10 +189,14 @@ FILE *pf_open_for_reading(const char *path) {
     return file;
 }
 
+/* Se place a l'octet `offset` du fichier (_fseeki64 accepte les fichiers > 2 Go). */
 int pf_seek(FILE *file, int64_t offset) {
     return _fseeki64(file, offset, SEEK_SET) == 0;
 }
 
+/* Appelle callback(nom, est_un_dossier, taille, context) pour chaque element
+ * du dossier (FindFirstFileW / FindNextFileW). Le parcours s'arrete si
+ * callback rend 0. Rend 0 si le dossier ne s'ouvre pas. */
 int pf_list_directory(const char *path, PfDirectoryCallback callback, void *context) {
     /* On cherche "dossier\*" = tout ce qui est dans le dossier. */
     size_t length = strlen(path);
@@ -240,6 +252,7 @@ double pf_now_ms(void) {
     return (double)counter.QuadPart * 1000.0 / (double)frequency.QuadPart;
 }
 
+/* Mode binaire : sans lui, Windows changerait chaque "\n" en "\r\n". */
 void pf_set_binary_mode(FILE *file) {
     /* Sans cela, Windows remplacerait chaque "\n" par "\r\n". */
     _setmode(_fileno(file), _O_BINARY);

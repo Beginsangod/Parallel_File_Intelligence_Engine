@@ -1,3 +1,4 @@
+// Titre et sous-titre affiches en haut de chaque page.
 interface PageHeaderProps {
   title: string;
   description: string;

@@ -2,6 +2,8 @@
 #include <platform.h>
 #include <stdlib.h>
 
+/* Ce que tous les threads partagent : le prochain element a distribuer,
+ * le nombre de succes, la tache a faire, et le verrou qui protege tout ca. */
 typedef struct {
     size_t item_count;
     size_t next;            /* prochain indice à distribuer */
@@ -12,6 +14,7 @@ typedef struct {
     PfMutex lock;           /* protège next et succeeded */
 } SharedState;
 
+/* Remplit l'etat partage avant de lancer les threads. */
 static void SharedState_init(SharedState *shared, size_t item_count, ThreadTask task, void *user,const CancelFlag *cancel) {
     shared->item_count = item_count;
     shared->next = 0;
@@ -21,6 +24,11 @@ static void SharedState_init(SharedState *shared, size_t item_count, ThreadTask 
     shared->cancel = cancel;
 }
 
+/* Boucle de chaque thread : sous le verrou, prendre le numero suivant
+ * (state->next++) ; hors du verrou, faire la tache sur cet element ; recommencer.
+ * Le thread s'arrete quand tout est distribue ou quand l'annulation est
+ * demandee. Un thread rapide prend donc plus d'elements qu'un lent :
+ * la charge s'equilibre toute seule. */
 static void worker_loop(void *argument) {
     SharedState *state = (SharedState *)argument;
     size_t index;
@@ -43,6 +51,9 @@ static void worker_loop(void *argument) {
     }
 }
 
+/* Lance `threads` threads (au moins 1, jamais plus que d'elements) sur
+ * worker_loop, attend qu'ils aient tous fini (join) et rend le nombre de
+ * taches reussies. Voir thread_manager.h. */
 int thread_manager_run(size_t item_count, int threads, ThreadTask task, void *context, const CancelFlag *cancel) {
     if (item_count == 0) {
         return 0;

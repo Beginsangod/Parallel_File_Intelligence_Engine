@@ -3,10 +3,12 @@ import { PageHeader } from "../components/PageHeader";
 import { Job, useEngine } from "../engine/EngineContext";
 import { jobSummary } from "../engine/summary";
 
+// Date lisible en francais, ex. "31 dec. 2026, 23:35".
 function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 }
 
+// Fait telecharger un texte comme fichier (lien temporaire vers un Blob).
 function download(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -17,6 +19,7 @@ function download(filename: string, content: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
+// Export JSON : toutes les donnees du travail.
 function toJson(job: Job): string {
   return JSON.stringify(
     {
@@ -38,10 +41,12 @@ function toJson(job: Job): string {
   );
 }
 
+// Une cellule CSV entre guillemets (les guillemets internes sont doubles).
 function csvCell(value: string | number): string {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
 
+// Export CSV : une ligne par correspondance (ou par fichier en double).
 function toCsv(job: Job): string {
   // Doublons : une ligne par fichier, avec le numero de son groupe.
   if (job.command === "duplicate") {
@@ -58,6 +63,7 @@ function toCsv(job: Job): string {
   return lines.join("\n");
 }
 
+// Export texte : un en-tete, puis une ligne par resultat.
 function toTxt(job: Job): string {
   const header = [
     `Rapport ${job.id}`,
@@ -75,6 +81,7 @@ function toTxt(job: Job): string {
   return [...header, ...body].join("\n");
 }
 
+// Historique des travaux (filtrable), detail du travail choisi et exports.
 export function Reports() {
   const { jobs } = useEngine();
   const [filter, setFilter] = useState("");

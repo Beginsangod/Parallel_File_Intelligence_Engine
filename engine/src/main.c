@@ -91,6 +91,9 @@ static int load_files(const ProtocolRequest *request, FileList *files) {
     return 1;
 }
 
+/* La commande "search" : verifier le mot, charger les fichiers, creer
+ * l'aggregator, laisser scheduler_run_search repartir le travail (threads
+ * ou processus), puis envoyer completed ou cancelled. */
 static void handle_search(const ProtocolRequest *request, const CancelFlag *cancel) {
     if (request->keyword == NULL || request->keyword[0] == '\0')
     {
@@ -171,6 +174,10 @@ static void free_analysis_results(FileAnalysis *results, size_t count) {
     free(results);
 }
 
+/* La commande "analyze" : chaque thread analyse des fichiers (lignes, mots,
+ * taille, binaire) et range le resultat dans SA case de `results` (une
+ * case par fichier, donc pas besoin de verrou). A la fin : analyze_result
+ * avec les totaux, puis completed. */
 static void handle_analyse(const ProtocolRequest *request, const CancelFlag *cancel) {
     FileList files;
     /* CORRECTION : le resultat de load_files etait ignore. */
@@ -237,6 +244,9 @@ static void handle_analyse(const ProtocolRequest *request, const CancelFlag *can
     file_list_free(&files);
 }
 
+/* La commande "duplicate" : regrouper les fichiers identiques (meme taille,
+ * meme hash), envoyer un duplicate_group par groupe, puis completed avec le
+ * nombre de fichiers en trop. Fait dans un seul thread. */
 static void handle_duplicate(const ProtocolRequest *request, const CancelFlag *cancel) {
     FileList files;
     /* CORRECTION : "!" ajoute, et la liste est maintenant initialisee dans
@@ -319,6 +329,7 @@ static void wait_previous_job(void) {
     }
 }
 
+/* Rend 1 pour les commandes qui lancent un travail (toutes sauf "cancel"). */
 static int is_job_command(const char *command) {
     return strcmp(command, "search") == 0 || strcmp(command, "scan") == 0 ||
            strcmp(command, "analyze") == 0 || strcmp(command, "duplicate") == 0;

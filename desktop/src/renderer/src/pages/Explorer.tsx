@@ -12,6 +12,8 @@ const actionLabel: Record<string, string> = {
   duplicate: "Recherche de doublons"
 };
 
+// Page Explorer : trois actions sur un dossier (parcours, analyse, doublons)
+// et l'affichage du dernier resultat de chacune.
 export function Explorer() {
   // Le contexte partage avec Search, Monitor, etc. : c'est lui qui parle au moteur C.
   const { jobs, currentJob, start, cancel } = useEngine();
@@ -29,6 +31,7 @@ export function Explorer() {
   const analyzeJob = latestJobOf(jobs, ["analyze"]);
   const duplicateJob = latestJobOf(jobs, ["duplicate"]);
 
+    // Lance une des trois commandes sur le dossier saisi.
   async function launch(command: EngineCommand) {
     if (!directory.trim()) {
       setFormError("Entrez un repertoire.");
@@ -47,6 +50,7 @@ export function Explorer() {
     });
   }
 
+    // Touche Entree dans le formulaire.
   function submit(event: FormEvent) {
     event.preventDefault();
     void launch("scan"); // Entree dans le champ = Parcourir

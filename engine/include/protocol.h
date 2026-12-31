@@ -3,6 +3,8 @@
 
 #include <stddef.h> /* size_t */
 
+/* Une commande recue de l'interface, une fois le JSON lu.
+ * Les chaines sont des copies (malloc) : protocol_request_free les libere. */
 typedef struct {
     char *request_id;
     char *command;
@@ -26,6 +28,13 @@ void protocol_init(void);
 struct cJSON;
 struct cJSON *protocol_json_parse(const char *text);
 
+/* Lecture d'une commande :
+ *  - protocol_request_init : met tous les champs a zero ;
+ *  - protocol_request_free : libere les chaines puis remet a zero ;
+ *  - protocol_parse_line   : lit une ligne JSON ; rend 0 si le JSON est invalide
+ *    ou s'il manque request_id ou command.
+ * Envoi d'un evenement (une ligne JSON sur stdout, protegee par un verrou) :
+ * chaque protocol_emit_... rend 1 si l'ecriture a reussi. */
 void protocol_request_init(ProtocolRequest *request);
 void protocol_request_free(ProtocolRequest *request);
 int protocol_parse_line(const char *line, ProtocolRequest *request);
@@ -36,6 +45,7 @@ int protocol_emit_completed(const char *request_id, int total_matches, int proce
 int protocol_emit_scan_result(const char *request_id, const char *directory,
                               long long directories, long long files,
                               long long total_bytes, double duration_ms);
+/* Erreur sur une commande (dossier illisible, commande inconnue...). */
 int protocol_emit_error(const char *request_id, const char *message);
 /* Le travail a ete arrete par la commande "cancel".
  * processed = fichiers deja traites, total = fichiers prevus. */

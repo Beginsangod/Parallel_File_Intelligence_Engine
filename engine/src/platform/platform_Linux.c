@@ -31,6 +31,8 @@ typedef struct {
     void *argument;
 } ThreadStart;
 
+/* Point de depart de chaque thread : deballe le paquet ThreadStart et
+ * appelle la vraie fonction. */
 static void *thread_trampoline(void *raw) {
     ThreadStart start = *(ThreadStart *)raw; /* on copie le paquet... */
     free(raw);                               /* ...puis on le rend */
@@ -38,6 +40,7 @@ static void *thread_trampoline(void *raw) {
     return NULL;
 }
 
+/* Demarre un thread qui executera function(argument). Rend 1 si ok. */
 int pf_thread_start(PfThread *thread, PfThreadFunction function, void *argument) {
     ThreadStart *start = malloc(sizeof(*start));
     if (start == NULL) {
@@ -52,6 +55,7 @@ int pf_thread_start(PfThread *thread, PfThreadFunction function, void *argument)
     return 1;
 }
 
+/* Attend qu'un thread ait fini. */
 void pf_thread_join(PfThread thread) {
     pthread_join(thread, NULL); /* attend la fin du thread */
 }
@@ -86,6 +90,7 @@ static void forget_closed_pipes(void) {
     tracked_count = kept;
 }
 
+/* Note un bout de tuyau garde par le chef (les futurs enfants le fermeront). */
 static void track_pipe(int fd) {
     pthread_mutex_lock(&tracked_lock);
     forget_closed_pipes();
@@ -95,6 +100,7 @@ static void track_pipe(int fd) {
     pthread_mutex_unlock(&tracked_lock);
 }
 
+/* Oublie un bout de tuyau que le chef vient de fermer. */
 static void untrack_pipe(int fd) {
     pthread_mutex_lock(&tracked_lock);
     for (int i = 0; i < tracked_count; i++) {
@@ -115,6 +121,11 @@ static void close_tracked(FILE **stream) {
     }
 }
 
+/* Lance un processus ouvrier relie au chef par deux tuyaux :
+ * to_child (chef -> ouvrier) et from_child (ouvrier -> chef).
+ * fork() cree l'enfant ; l'enfant ferme les tuyaux des autres ouvriers, puis
+ * se relance avec --worker (exec). Le parent garde ses deux bouts en FILE*.
+ * Rend 1 si ok. */
 int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
     int to_child[2];   /* [0] = bout lecture, [1] = bout ecriture */
     int from_child[2];
@@ -198,6 +209,8 @@ int pf_process_spawn_worker(PfProcess *process, PfWorkerFunction worker) {
     return process->to_child != NULL && process->from_child != NULL;
 }
 
+/* Ferme les tuyaux du chef, attend la fin de l'ouvrier et rend son code de
+ * sortie (0 = tout va bien, -1 = arret anormal). */
 int pf_process_wait(PfProcess *process) {
     int status = 0;
     close_tracked(&process->to_child);
@@ -208,6 +221,7 @@ int pf_process_wait(PfProcess *process) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+/* Ferme le tuyau d'ordres : l'ouvrier verra la fin de son entree. */
 void pf_process_close_input(PfProcess *process) {
     close_tracked(&process->to_child);
 }
@@ -219,10 +233,14 @@ FILE *pf_open_for_reading(const char *path) {
     return fopen(path, "rb"); /* "rb" : lecture, octets bruts */
 }
 
+/* Se place a l'octet `offset` du fichier (fseeko accepte les fichiers > 2 Go). */
 int pf_seek(FILE *file, int64_t offset) {
     return fseeko(file, (off_t)offset, SEEK_SET) == 0;
 }
 
+/* Appelle callback(nom, est_un_dossier, taille, context) pour chaque element
+ * du dossier (sauf "." et ".."). Les liens symboliques sont ignores. Le
+ * parcours s'arrete si callback rend 0. Rend 0 si le dossier ne s'ouvre pas. */
 int pf_list_directory(const char *path, PfDirectoryCallback callback, void *context) {
     DIR *directory = opendir(path);
     if (directory == NULL) {
@@ -275,6 +293,7 @@ double pf_now_ms(void) {
     return (double)now.tv_sec * 1000.0 + (double)now.tv_nsec / 1000000.0;
 }
 
+/* Mode binaire ("\n" ecrit tel quel) : utile seulement sous Windows. */
 void pf_set_binary_mode(FILE *file) {
     (void)file; /* sous Linux, il n'y a rien a faire */
 }

@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Ce que le callback note pendant une recherche : combien de lignes
+ * trouvees, la premiere et la derniere, et le texte de la premiere. */
 typedef struct {
     int count;
     int first_line;
@@ -11,6 +13,7 @@ typedef struct {
     char first_content[256];
 } Collected;
 
+/* Callback donne a search_file : remplit la structure Collected. */
 static void collect(const char *file, int line, const char *content, void *user) {
     Collected *c = (Collected *)user;
     if (c->count == 0) {
@@ -39,6 +42,7 @@ static int run(const char *path, const char *keyword, int case_sensitive, Collec
 #define SAMPLE FIXTURES_DIR "/text/sample.txt"
 #define TMP "tmp_search_test.txt"
 
+/* Cas de base : "ERROR" est trouve une fois, ligne 2 de sample.txt. */
 static void test_sample_basic(void) {
     Collected c;
     assert(run(SAMPLE, "ERROR", 0, &c) == 1);
@@ -46,6 +50,7 @@ static void test_sample_basic(void) {
     assert(strcmp(c.first_content, "ERROR: database connection failed") == 0);
 }
 
+/* Casse : ignoree avec case_sensitive = 0, respectee avec 1. */
 static void test_case(void) {
     Collected c;
     assert(run(SAMPLE, "error", 0, &c) == 1);   /* casse ignoree */
@@ -53,6 +58,7 @@ static void test_case(void) {
     assert(run(SAMPLE, "ERROR", 1, &c) == 1);
 }
 
+/* Debut et fin du mot : sous-chaine, lettre differente, mot absent, ligne entiere. */
 static void test_word_boundaries(void) {
     Collected c;
     assert(run(SAMPLE, "ERRXR", 0, &c) == 0);   /* lettres sautees */
@@ -65,6 +71,7 @@ static void test_word_boundaries(void) {
     assert(run(SAMPLE, "ERROR: database connection failed!", 0, &c) == 0); /* mot plus long que la ligne */
 }
 
+/* Le mot peut etre n'importe ou dans la ligne, meme apres un faux depart. */
 static void test_position_in_line(void) {
     Collected c;
     write_file(TMP, "EXERROR\n");               /* faux depart puis vrai mot */
@@ -73,6 +80,7 @@ static void test_position_in_line(void) {
     assert(run(TMP, "ERROR", 0, &c) == 1);
 }
 
+/* Les numeros de ligne comptent aussi les lignes vides ; plusieurs correspondances. */
 static void test_line_numbers(void) {
     Collected c;
     write_file(TMP, "\n\nERROR\n");             /* lignes vides comptees */
@@ -85,6 +93,7 @@ static void test_line_numbers(void) {
     assert(c.last_line == 4);
 }
 
+/* Derniere ligne sans "\n", et fins de ligne Windows "\r\n" (le "\r" est retire). */
 static void test_file_endings(void) {
     Collected c;
     write_file(TMP, "a\nERROR 1\nb\nERROR 2");  /* derniere ligne sans \n */
@@ -97,6 +106,7 @@ static void test_file_endings(void) {
     assert(strcmp(c.first_content, "ERROR a") == 0); /* pas de \r dans le contenu */
 }
 
+/* Fichier vide, fichier d'un octet, fichier absent (search_file rend -1). */
 static void test_special_files(void) {
     Collected c;
     write_file(TMP, "");                        /* fichier vide */

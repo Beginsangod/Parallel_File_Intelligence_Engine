@@ -74,6 +74,7 @@ export interface Job {
   duplicateGroupCount: number;       // nombre total de groupes recus
 }
 
+// Ce qu'une page donne a start() pour lancer un travail.
 export interface StartParams {
   command: EngineCommand;
   directory: string;
@@ -83,6 +84,7 @@ export interface StartParams {
   threads: number;
 }
 
+// Ce que useEngine() rend aux pages.
 interface EngineState {
   jobs: Job[];
   currentJob: Job | null;
@@ -109,6 +111,8 @@ export function latestJobOf(jobs: Job[], commands: EngineCommand[]): Job | null 
   return null;
 }
 
+// Calcule le nouvel etat d'un travail apres un evenement du moteur.
+// Ne modifie jamais `job` : rend une copie (React detecte ainsi le changement).
 function applyEvent(job: Job, event: EngineEvent): Job {
   const events = appendLast(job.events, event, MAX_LOGGED_EVENTS);
 
@@ -206,6 +210,8 @@ function applyBatch(jobs: Job[], batch: EngineEvent[]): Job[] {
   });
 }
 
+// Garde la liste des travaux et parle au moteur. Place autour de toute
+// l'application (App.tsx), il est partage par toutes les pages.
 export function EngineProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   // Evenements recus mais pas encore appliques (vides toutes les FLUSH_INTERVAL_MS).
@@ -291,6 +297,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
   return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;
 }
 
+// Utilise par les pages pour lire les travaux et lancer/annuler un travail.
 export function useEngine(): EngineState {
   const context = useContext(EngineContext);
   if (!context) throw new Error("useEngine doit etre utilise dans <EngineProvider>.");

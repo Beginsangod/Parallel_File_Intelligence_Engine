@@ -10,6 +10,7 @@ static int visits[N];          /* visits[i] = combien de fois i a été traité 
 static PfMutex stats_lock;
 static int total_calls;
 
+/* Tache de test : compte combien de fois chaque element est traite (sous verrou). */
 static int count_task(size_t index, void *user) {
     (void)user;
     pf_mutex_lock(&stats_lock);
@@ -19,16 +20,19 @@ static int count_task(size_t index, void *user) {
     return 0;
 }
 
+/* Tache de test : echoue pour les elements impairs (pour verifier le compte des succes). */
 static int odd_fails(size_t index, void *user) {
     (void)user;
     return (index % 2 == 1) ? 1 : 0;
 }
 
+/* Remet les compteurs a zero avant chaque essai. */
 static void reset(void) {
     for (int i = 0; i < N; i++) visits[i] = 0;
     total_calls = 0;
 }
 
+/* Verifie que chaque element a ete traite exactement une fois. */
 static void check_each_once(void) {
     for (int i = 0; i < N; i++) assert(visits[i] == 1);
     assert(total_calls == N);

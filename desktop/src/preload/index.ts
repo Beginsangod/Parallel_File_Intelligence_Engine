@@ -32,6 +32,10 @@ export type EngineEvent =
       duration_ms: number; // duree du scan, en millisecondes
     };
 
+// L'API exposee a la page, et RIEN d'autre (contextIsolation) :
+// - send : envoie une commande au moteur (via le processus principal) ;
+// - onEvent : ecoute les evenements du moteur ; rend une fonction pour
+//   arreter l'ecoute.
 const api = {
   engine: {
     send(command: unknown): Promise<{ requestId: string }> {

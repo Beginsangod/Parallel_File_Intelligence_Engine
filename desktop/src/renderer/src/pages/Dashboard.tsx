@@ -2,6 +2,7 @@ import { PageHeader } from "../components/PageHeader";
 import { useEngine } from "../engine/EngineContext";
 import { jobSummary } from "../engine/summary";
 
+// Texte et couleurs de l'etiquette d'etat d'un travail.
 const statusLabel = {
   running: "En cours",
   completed: "Termine",
@@ -16,6 +17,7 @@ const statusStyle = {
   cancelled: "border-amber-200 bg-amber-50 text-amber-700"
 } as const;
 
+// Vue d'ensemble : totaux calcules sur tous les travaux, et les 5 derniers travaux.
 export function Dashboard() {
   const { jobs } = useEngine();
 

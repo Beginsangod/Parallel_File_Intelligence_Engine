@@ -7,6 +7,7 @@
 
 static int failure_count = 0;
 
+/* Comme assert, mais compte les echecs et continue (actif meme en Release). */
 #define CHECK(condition) \
     do { \
         if (!(condition)) { \
@@ -15,6 +16,7 @@ static int failure_count = 0;
         } \
     } while (0)
 
+/* Ecrit des octets bruts dans un fichier (pour fabriquer un faux fichier binaire). */
 static int write_raw_bytes(const char *file_path, const void *data, size_t data_size) {
     FILE *output_stream = fopen(file_path, "wb");
     if (output_stream == NULL) {

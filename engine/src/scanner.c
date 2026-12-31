@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Met une liste a vide (aucun tableau reserve). A faire avant le premier usage. */
 void file_list_init(FileList *list) {
     list->items = NULL;
     list->count = 0;
@@ -13,6 +14,7 @@ void file_list_init(FileList *list) {
     list->directory_count = 0;
 }
 
+/* Libere chaque chemin, puis le tableau, et remet la liste a vide. */
 void file_list_free(FileList *list) {
     for (size_t i = 0; i < list->count; i++) {
         free(list->items[i].path); /* chaque chemin a ete reserve avec malloc */
@@ -87,11 +89,15 @@ static int on_entry(const char *name, int is_directory, int64_t size, void *raw)
     return 1; /* le chemin appartient maintenant a la liste */
 }
 
+/* Parcourt un sous-dossier : on_entry rappelle cette fonction pour chaque
+ * dossier trouve, c'est ce qui rend le parcours recursif. */
 static void scan_directory(FileList *list, const char *directory) {
     ScanContext context = {list, directory};
     pf_list_directory(directory, on_entry, &context);
 }
 
+/* Point d'entree du scanner : remplit `list` avec tous les fichiers du
+ * dossier et de ses sous-dossiers. Rend 0 si le dossier ne s'ouvre pas. */
 int scanner_collect(const char *directory, FileList *list) {
     ScanContext context = {list, directory};
     return pf_list_directory(directory, on_entry, &context);

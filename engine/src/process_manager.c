@@ -322,6 +322,7 @@ typedef struct {
     size_t index; /* numero du fichier chez le chef */
 } MatchTarget;
 
+/* Copie une chaine dans une nouvelle zone memoire (a liberer avec free). */
 static char *copy_string(const char *text) {
     size_t length = strlen(text) + 1;
     char *copy = (char *)malloc(length);
@@ -331,6 +332,8 @@ static char *copy_string(const char *text) {
     return copy;
 }
 
+/* Ajoute un fichier recu du chef a la liste de l'ouvrier (les tableaux
+ * doublent quand ils sont pleins). Rend 1 si ok, 0 si la memoire manque. */
 static int add_file(WorkerJob *job, size_t index, const char *path) {
     if (job->count == job->capacity) {
         size_t bigger = job->capacity == 0 ? 64 : job->capacity * 2;
@@ -356,6 +359,7 @@ static int add_file(WorkerJob *job, size_t index, const char *path) {
     return 1;
 }
 
+/* Libere tout ce que l'ouvrier a reserve (chemins, tableaux, mot-cle). */
 static void free_job(WorkerJob *job) {
     for (size_t k = 0; k < job->count; k++) {
         free(job->paths[k]);
@@ -433,6 +437,11 @@ static void watch_for_cancel(void *argument) {
     free(line);
 }
 
+/* Le programme d'un processus ouvrier, en 6 etapes :
+ * 1. lire la commande ; 2. lire les fichiers jusqu'a {"end":true} ;
+ * 3. lancer le thread qui surveille "cancel" ; 4. faire le travail avec le
+ * thread_manager ; 5. envoyer {"end":true} ; 6. attendre que le chef ferme
+ * notre entree, puis quitter. Rend 0 si tout s'est bien passe. */
 int process_manager_worker_main(FILE *input, FILE *output) {
     WorkerJob job;
     memset(&job, 0, sizeof(job));

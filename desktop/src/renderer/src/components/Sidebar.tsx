@@ -1,5 +1,6 @@
 type Page = "Dashboard" | "Explorer" | "Search" | "Monitor" | "Reports";
 
+// Les pages de l'application, dans l'ordre du menu.
 const items: Page[] = ["Dashboard", "Explorer", "Search", "Monitor", "Reports"];
 
 interface SidebarProps {
@@ -7,6 +8,7 @@ interface SidebarProps {
   onChange: (page: Page) => void;
 }
 
+// Menu de gauche : un bouton par page ; onChange change la page active.
 export function Sidebar({ active, onChange }: SidebarProps) {
   return (
     <aside className="flex w-56 shrink-0 flex-col bg-indigo-950 p-4">
